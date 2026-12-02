@@ -9,3 +9,6 @@ paired_shade/** -text
 wall_comparison/** -text
 tower_preview/** -text
 balcony_studies/** -text
+maker/data/sunpath/*.bin -text
+maker/data/plant-meshes/*.bin.gz -text
+maker/plant-review/images/*.webp -text

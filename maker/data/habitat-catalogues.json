@@ -1,0 +1,223 @@
+{
+  "source": "outputs/nature_habitat_chapter_20261201/Nature_Habitat_Register_100.csv",
+  "catalogues": [
+    {
+      "name": "Brackish estuary and lagoon bottom",
+      "members": [
+        "LAG-330"
+      ],
+      "conditions": [
+        "Intertidal brackish mud beside a connected waterbody; a saline lawn alone does not qualify",
+        "Salinity, oxygen and sediment vary strongly",
+        "Connected estuarine water"
+      ]
+    },
+    {
+      "name": "Fallow, ruderal and recovering ground",
+      "members": [
+        "LAG-430",
+        "LAG-769"
+      ],
+      "conditions": [
+        "Patchy herbs and grasses",
+        "Some soil moisture and undisturbed refuge"
+      ]
+    },
+    {
+      "name": "Floating and floating-leaved freshwater plants",
+      "members": [
+        "LAG-325",
+        "LAG-335"
+      ],
+      "conditions": [
+        "Slow or still freshwater",
+        "Water depth, oxygen, cover and nutrients matter"
+      ]
+    },
+    {
+      "name": "Freshwater marsh and emergent stems",
+      "members": [
+        "LAG-241",
+        "LAG-245",
+        "LAG-250",
+        "LAG-255",
+        "LAG-269",
+        "LAG-271",
+        "LAG-273",
+        "LAG-313",
+        "LAG-326",
+        "LAG-343",
+        "LAG-353",
+        "LAG-363",
+        "LAG-497",
+        "LAG-834",
+        "LAG-978"
+      ],
+      "conditions": [
+        "Persistent or seasonal freshwater",
+        "Wet soil with emergent sedges, grasses and herbs"
+      ]
+    },
+    {
+      "name": "Garden shrubs with retained woody debris",
+      "members": [
+        "LAG-027",
+        "LAG-032",
+        "LAG-053",
+        "LAG-076",
+        "LAG-156",
+        "LAG-201"
+      ],
+      "conditions": [
+        "Pruned wood or fallen branches retained safely",
+        "Moist decay substrate with soil contact"
+      ]
+    },
+    {
+      "name": "Grasses and open herbaceous patches",
+      "members": [
+        "LAG-236",
+        "LAG-238",
+        "LAG-268",
+        "LAG-362",
+        "LAG-366",
+        "LAG-554",
+        "LAG-876"
+      ],
+      "conditions": [
+        "Sunlit herbaceous layer",
+        "Seasonal moisture; structural variation and refuge patches"
+      ]
+    },
+    {
+      "name": "Humid bark and epiphytic surfaces",
+      "members": [
+        "LAG-283",
+        "LAG-320",
+        "LAG-324",
+        "LAG-337"
+      ],
+      "conditions": [
+        "Suitable host bark and branch structure",
+        "Humidity or retained organic matter"
+      ]
+    },
+    {
+      "name": "Humid forest understorey and litter",
+      "members": [
+        "LAG-132",
+        "LAG-169",
+        "LAG-208",
+        "LAG-230",
+        "LAG-254",
+        "LAG-260",
+        "LAG-331",
+        "LAG-712",
+        "LAG-966"
+      ],
+      "conditions": [
+        "Shade and humid ground refuge",
+        "Retained leaves and heterogeneous understory"
+      ]
+    },
+    {
+      "name": "Marine beach and vegetated dune edge",
+      "members": [
+        "LAG-301",
+        "LAG-479"
+      ],
+      "conditions": [
+        "Sandy coastal substrate",
+        "Salt spray, marine adjacency and burrowable upper beach"
+      ]
+    },
+    {
+      "name": "Moist garden soil and retained litter",
+      "members": [
+        "LAG-243",
+        "LAG-256",
+        "LAG-267",
+        "LAG-345",
+        "LAG-400",
+        "LAG-485",
+        "LAG-507",
+        "LAG-709",
+        "LAG-781",
+        "LAG-787",
+        "LAG-865",
+        "LAG-983",
+        "LAG-1024"
+      ],
+      "conditions": [
+        "Moist, shaded or partly shaded soil",
+        "Organic litter or mulch retained; pesticide and disturbance regime compatible"
+      ]
+    },
+    {
+      "name": "Structurally diverse cultivated gardens",
+      "members": [
+        "LAG-061",
+        "LAG-173",
+        "LAG-226",
+        "LAG-253",
+        "LAG-258",
+        "LAG-266",
+        "LAG-270",
+        "LAG-272",
+        "LAG-289",
+        "LAG-294",
+        "LAG-295",
+        "LAG-302",
+        "LAG-310",
+        "LAG-316",
+        "LAG-328",
+        "LAG-410",
+        "LAG-424",
+        "LAG-471",
+        "LAG-552",
+        "LAG-630",
+        "LAG-651",
+        "LAG-752",
+        "LAG-779"
+      ],
+      "conditions": [
+        "Living foliage and ground refuges",
+        "Water and pesticide regime determine opportunities"
+      ]
+    },
+    {
+      "name": "Tidal mangrove roots and mud",
+      "members": [
+        "LAG-031",
+        "LAG-177",
+        "LAG-227",
+        "LAG-728"
+      ],
+      "conditions": [
+        "Brackish tidal inundation and exposure",
+        "Muddy, organic sediment; root structure"
+      ]
+    },
+    {
+      "name": "Vegetated freshwater and lagoon edges",
+      "members": [
+        "LAG-054",
+        "LAG-082",
+        "LAG-105",
+        "LAG-118",
+        "LAG-135",
+        "LAG-142",
+        "LAG-157",
+        "LAG-237",
+        "LAG-244",
+        "LAG-262",
+        "LAG-319",
+        "LAG-334"
+      ],
+      "conditions": [
+        "Water-land transition",
+        "Shaded and open edge patches; hydrology matched to organisms"
+      ]
+    }
+  ]
+}
