@@ -69,6 +69,13 @@ export function plantShelf(plants, choose, initialId) {
 export function towerWindow(onCollapse) {
   const panel = el('towerWindow'), toggle = el('toggleTower'), mini = el('minTower');
   let origin, scroll;
+  const stage=el('towerStage');
+  const dockObserver=new IntersectionObserver(entries=>{
+    const here=entries[0].isIntersecting;
+    panel.classList.toggle('inline-live',here);
+    if(here)minimise(false);
+  },{rootMargin:'-64px 0px 0px 0px',threshold:0});
+  dockObserver.observe(stage);
   const expanded = () => panel.classList.contains('expanded');
   function minimise(value) {
     panel.classList.toggle('mini', value);
@@ -82,8 +89,8 @@ export function towerWindow(onCollapse) {
     panel.close();
     panel.classList.add('expanded');
     document.documentElement.classList.add('tower-open');
-    toggle.textContent = 'Back to catalogue';
-    toggle.title = toggle.ariaLabel = 'Return to the catalogue';
+    toggle.textContent = 'Done';
+    toggle.title = toggle.ariaLabel = 'Return to the design steps';
     toggle.setAttribute('aria-expanded', 'true');
     panel.showModal();
     toggle.focus({preventScroll:true});
@@ -110,13 +117,14 @@ export function towerWindow(onCollapse) {
 
 export function checkpoints(change) {
   const sections = [...document.querySelectorAll('.checkpoint')];
-  const links = [...document.querySelectorAll('.catalogue-head nav a')];
+  const links = [...document.querySelectorAll('.workflow a')];
   let current, frame;
   function activate(id) {
     if (id === current) return;
     current = id;
     for (const a of links) {
-      if (a.hash === '#' + id) a.setAttribute('aria-current','step');
+      const step={features:'design',holder:'choose',solve:'evaluate'}[id]||id;
+      if (a.hash === '#' + step) a.setAttribute('aria-current','step');
       else a.removeAttribute('aria-current');
     }
     change(id);
@@ -125,7 +133,8 @@ export function checkpoints(change) {
     frame = 0;
     if (document.querySelector('dialog:modal')) return;
     const atEnd = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-    const section = atEnd ? sections.at(-1) : sections.filter(s => s.getBoundingClientRect().top <= innerHeight * .30).at(-1);
+    const visible=sections.filter(s=>s.tagName!=='DETAILS'||s.open);
+    const section = atEnd ? visible.at(-1) : visible.filter(s => s.getBoundingClientRect().top <= Math.min(innerHeight*.3,170)).at(-1);
     activate((section || sections[0]).id);
   }
   function queue() { if (!frame) frame = requestAnimationFrame(watch); }
@@ -138,7 +147,9 @@ export function checkpoints(change) {
   });
   watch();
   return id => {
-    el(id).scrollIntoView({block:'start'});
+    const destination=el(id);
+    if(destination.tagName==='DETAILS')destination.open=true;
+    destination.scrollIntoView({block:'start'});
     activate(id);
   };
 }

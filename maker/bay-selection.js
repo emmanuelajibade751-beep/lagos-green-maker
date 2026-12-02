@@ -1,4 +1,4 @@
-import {Vector3} from '../tower_preview/vendor/three.module.js';
+import {Vector3,BufferGeometry,Float32BufferAttribute,MeshBasicMaterial,Mesh,DoubleSide} from '../tower_preview/vendor/three.module.js';
 import {warp} from './rules.js';
 
 export function facadePoint(face,u,depth,z){
@@ -35,12 +35,35 @@ export function boxSelect(polygons,start,end){
     return first?[first.id]:[];
   }
   return polygons.filter(({points})=>end.x>=start.x?points.every(p=>inside(p,b)):
-    points.some((p,i)=>crosses(p,points[(i+1)%4],b))||inPolygon({x:b.l,y:b.t},points)).map(p=>p.id);
+    points.some((p,i)=>crosses(p,points[(i+1)%points.length],b))||inPolygon({x:b.l,y:b.t},points)).map(p=>p.id);
 }
 export function baySelection(view,changed){
   const canvas=document.getElementById('bayOverlay'),pen=canvas.getContext('2d');
   const button=document.getElementById('selectBays'),mode=document.getElementById('selectionOp');
   let working=false,selected=new Set(),polys=[],start,end;
+  // Use the same 2 m vertical subdivisions as the twisted wall mesh.
+  const available=(face,col,floor)=>{
+    const xy=[[col,0],[7,col],[7-col,7],[0,7-col]][face];
+    return !view.removedVoxels?.has([xy[0],xy[1],floor].join(','));
+  };
+  const point3=(face,col,floor)=>warp(...facadePoint(face,4*col,.025,4*floor),view.twist);
+  const tint=new Mesh(new BufferGeometry(),new MeshBasicMaterial({color:0x207ab6,transparent:true,opacity:.48,
+    side:DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  view.scene.add(tint);
+  function tintSelection(){
+    const vertices=[];
+    for(const id of selected){
+      const face=Math.floor(id/200),col=id%8,floor=Math.floor(id%200/8);
+      const step=view.twist ? 0.5 : 1;
+      for(let k=floor;k<floor+1;k+=step){
+        const a=point3(face,col,k),b=point3(face,col+1,k),c=point3(face,col+1,k+step),d=point3(face,col,k+step);
+        vertices.push(...a,...b,...c,...a,...c,...d);
+      }
+    }
+    tint.geometry.dispose();tint.geometry=new BufferGeometry();
+    tint.geometry.setAttribute('position',new Float32BufferAttribute(vertices,3));
+    tint.visible=working&&!!vertices.length;view.draw();
+  }
   function draw(){
     if(!working)return;
     const rect=canvas.getBoundingClientRect(),w=rect.width,h=rect.height;
@@ -49,17 +72,19 @@ export function baySelection(view,changed){
     canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
     pen.setTransform(scale,0,0,scale,0,0);polys=[];
     for(let face=0;face<4;face++)for(let floor=0;floor<25;floor++)for(let col=0;col<8;col++){
-      const points=[[col,floor],[col+1,floor],[col+1,floor+1],[col,floor+1]].map(([u,z])=>{
-        const v=new Vector3(...warp(...facadePoint(face,4*u,.02,4*z),view.twist)).project(view.camera);
+      if(!available(face,col,floor))continue;
+      const corners=[[col,floor],[col+1,floor]];
+      if(view.twist)corners.push([col+1,floor+.5]);
+      corners.push([col+1,floor+1],[col,floor+1]);
+      if(view.twist)corners.push([col,floor+.5]);
+      const points=corners.map(([u,z])=>{
+        const v=new Vector3(...point3(face,u,z)).project(view.camera);
         return {x:(1+v.x)*w/2,y:(1-v.y)*h/2,z:v.z};
       });
       const a=points[0],b=points[1],c=points[2];
       if((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)>=0)continue;
       const id=face*200+floor*8+col;
-      polys.push({id,points,depth:points.reduce((t,p)=>t+p.z,0)/4});
-      pen.beginPath();points.forEach((p,i)=>i?pen.lineTo(p.x,p.y):pen.moveTo(p.x,p.y));pen.closePath();
-      pen.lineWidth=.7;pen.strokeStyle='#345c7455';pen.stroke();
-      if(selected.has(id)){pen.fillStyle='#1576b684';pen.fill();}
+      polys.push({id,points,depth:points.reduce((t,p)=>t+p.z,0)/points.length});
     }
     if(start&&end){
       const crossing=end.x<start.x;
@@ -68,11 +93,11 @@ export function baySelection(view,changed){
       const args=[start.x,start.y,end.x-start.x,end.y-start.y];pen.fillRect(...args);pen.strokeRect(...args);pen.setLineDash([]);
     }
   }
-  function notify(){document.getElementById('pickedCount').textContent=selected.size+' bays selected';changed(selected);draw();}
+  function notify(){document.getElementById('pickedCount').textContent=selected.size+' bays selected';changed(selected);tintSelection();draw();}
   function enable(on){
     working=on;start=null;end=null;canvas.hidden=!on;mode.hidden=!on;
     button.setAttribute('aria-pressed',String(on));button.textContent=on?'Orbit tower':'Select bays';
-    document.getElementById('boxHelp').hidden=!on;draw();
+    document.getElementById('boxHelp').hidden=!on;tint.visible=working&&!!selected.size;view.draw();draw();
   }
   const point=e=>{const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
   canvas.onpointerdown=e=>{if(e.button!==0||!e.isPrimary)return;start=end=point(e);canvas.setPointerCapture(e.pointerId);draw();};
@@ -88,5 +113,8 @@ export function baySelection(view,changed){
   };
   new ResizeObserver(draw).observe(canvas.parentElement);view.controls.addEventListener('change',draw);
   button.onclick=()=>enable(!working);document.getElementById('clearBays').onclick=()=>{selected.clear();notify();};
-  return {enable,values:()=>[...selected],restore(ids){selected=new Set(ids||[]);notify();},draw};
+  return {enable,values:()=>[...selected],restore(ids){
+    selected=new Set((ids||[]).filter(id=>Number.isInteger(id)&&id>=0&&id<800&&available(Math.floor(id/200),id%8,Math.floor(id%200/8))));
+    notify();
+  },draw};
 }

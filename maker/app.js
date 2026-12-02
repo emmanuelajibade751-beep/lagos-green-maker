@@ -85,13 +85,13 @@ function enterCheckpoint(target){
 function pickPlant(id){
   if(!loaded||!byPlant.has(id))return;
   cfg=defaultConfig(byPlant.get(id));editing=null;draft=null;placedInRegion=false;batch.clear();gesture=null;
-  stopPlay();stale();$('showMatches').checked=true;autoSurface();
+  stopPlay();stale();autoSurface();
   write('capacity','');updateProfile();syncInputs();refreshFit();draw();save();
 }
 function chooseHolder(type){
   if(!loaded)return;
   if(!editing){batch.clear();placedInRegion=false;}
-  draft=null;chooseContainer(type);$('showMatches').checked=true;
+  draft=null;chooseContainer(type);
   if(!editing)autoSurface();
   syncInputs();refreshFit();preview();
 }
@@ -488,7 +488,7 @@ function updateAB(){$('before').setAttribute('aria-pressed',String(!proposal?.sh
 function bind(){
   dock=towerWindow(()=>{picker.enable(false);manual=false;write('place','Place by hand');});
   $('basket').ontoggle=updateBasket;
-  $('chooseBay').onclick=()=>dock.expand();
+  $('chooseBay').onclick=()=>{dock.expand();if(region()==='picked')picker.enable(true);};
   $('mixBay').onclick=()=>{dock.expand();if(val('mixScope')==='picked')picker.enable(true);};
   picker=baySelection(view,ids=>{
     for(const h of hosts)h.picked=ids.has(bayId(h));
@@ -526,7 +526,7 @@ function bind(){
     $('quantity').value=n.value;preview();
   };
   $('quantityExact').onchange=()=>{$('quantityExact').value=val('quantity');};
-  for(const input of document.querySelectorAll('#arrange input,#holder input')){
+  for(const input of document.querySelectorAll('#singlePlacement input,#holder input')){
     input.addEventListener('pointerdown',()=>{gesture=snapshot();});
     input.addEventListener('keydown',()=>{gesture??=snapshot();});
     input.addEventListener('blur',()=>{gesture=null;});
@@ -612,7 +612,7 @@ async function init(){
   goTo=checkpoints(enterCheckpoint);
   mix=habitatCatalogues(habitats,plants,shelf,pickPlant,catalogueState,applyCatalogue,undoPlanting);
   const openLinkedView=()=>{
-    const section=location.hash.slice(1);if(['choose','holder','features','arrange','evaluate','solve'].includes(section)){tab(section);return;}
+    const section=location.hash.slice(1);if(['design','choose','holder','features','arrange','evaluate','solve'].includes(section)){tab(section);return;}
     const id=new URLSearchParams(location.hash.slice(1)).get('plant');
     if(id&&byPlant.has(id)){
       mix.include(id);

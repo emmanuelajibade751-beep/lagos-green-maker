@@ -14,6 +14,10 @@ export function habitatCatalogues(data,plants,shelf,choose,read,apply,undo){
   const group=document.createElement('optgroup');group.label='Biodiversity · habitat catalogues';
   for(const c of data.catalogues)group.append(new Option(c.name+' ('+c.members.length+')',c.name));
   select.append(group);
+  const source=el('placementSource');
+  source.replaceChildren(...Array.from(select.children,node=>node.cloneNode(true)));
+  source.options[0].textContent='Selected plant';
+  source.onchange=()=>{select.value=source.value;change();};
   let worker,receipt;
   function refresh(){
     const state=read(),regional=el('mixScope').value!=='tower';
@@ -23,12 +27,15 @@ export function habitatCatalogues(data,plants,shelf,choose,read,apply,undo){
   }
   function clear(){
     worker?.terminate();worker=null;receipt=null;
-    el('applyMix').disabled=false;el('undoMix').hidden=true;
+    el('applyMix').disabled=!records.get(select.value)?.members.length;el('undoMix').hidden=true;
     el('mixResult').textContent='';el('mixBreakdown').hidden=true;el('mixBreakdown').open=false;
   }
   function change(pick=true){
     clear();
     const c=records.get(select.value);
+    source.value=select.value;
+    el('singlePlacement').hidden=!!c;
+    el('emptyBagLink').hidden=c!==bag||!!bag.members.length;
     el('solveSpecies').options[0].textContent=c?c.name+' ('+c.members.length+' species)':'Whole plant catalogue';
     el('mixPanel').hidden=!c;
     shelf.useCatalogue(c===bag?null:c?.members);
@@ -86,6 +93,7 @@ export function habitatCatalogues(data,plants,shelf,choose,read,apply,undo){
     bag.members=bag.members.includes(id)?bag.members.filter(x=>x!==id):[...bag.members,id];
     try{localStorage.setItem(bagKey,JSON.stringify(bag.members));}catch{}
     if(select.value===bag.name){
+      el('emptyBagLink').hidden=!!bag.members.length;
       clear();el('mixContext').textContent=bag.members.length+' selected species.';
       el('applyMix').disabled=!bag.members.length;
       el('solveSpecies').options[0].textContent=bag.name+' ('+bag.members.length+' species)';
@@ -102,7 +110,12 @@ export function habitatCatalogues(data,plants,shelf,choose,read,apply,undo){
     el('usePlantBag').disabled=!bag.members.length;
   }
   paintBag();
-  el('usePlantBag').onclick=()=>{select.value=bag.name;select.dispatchEvent(new Event('change'));el('mixPanel').scrollIntoView({block:'center'});};
+  function placeFrom(name){
+    select.value=name;change(false);
+    location.hash='arrange';el('arrange').scrollIntoView({block:'start'});
+  }
+  el('usePlantBag').onclick=()=>placeFrom(bag.name);
+  el('placeChosen').onclick=()=>placeFrom('');
   for(const id of ['mixScope','mixQuantity','mixSeed'])el(id).oninput=()=>{clear();refresh();};
   try{
     const last=localStorage.getItem(preference);

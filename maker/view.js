@@ -22,7 +22,12 @@ export function architecture(data,twist){
     if(kind!=='Wall'&&((v[1][0]-v[0][0])*(v[2][1]-v[0][1])-(v[1][1]-v[0][1])*(v[2][0]-v[0][0]))<0)v.reverse();
     receivers.push([kind,face,...v]);
   }
-  const line=(a,b)=>wire.push(...world(a),...world(b));
+  const edgesDrawn=new Set();
+  const line=(a,b)=>{
+    const start=a.join(','),end=b.join(','),key=start<end?start+'|'+end:end+'|'+start;
+    if(edgesDrawn.has(key))return;
+    edgesDrawn.add(key);wire.push(...world(a),...world(b));
+  };
   const pt=(f,u,d,z)=>[[u,-d,z],[32+d,u,z],[32-u,32+d,z],[-d,32-u,z]][f];
   for(let k=0;k<25;k++)for(let y=0;y<8;y++)for(let x=0;x<8;x++){
     if(removed.has([x,y,k].join(',')))continue;
@@ -182,6 +187,7 @@ export class TowerView{
     this.camera=new T.OrthographicCamera(-55,55,60,-60,.05,1200);this.camera.up.copy(Z);
     this.controls=new OrbitControls(this.camera,canvas);this.controls.enableDamping=false;
     this.controls.minZoom=.4;this.controls.maxZoom=55;this.controls.addEventListener('change',()=>{
+      this.keepTowerInDepthRange();
       if(!this.adaptive){this.draw();return;}
       if(!this.plantFrame)this.plantFrame=requestAnimationFrame(()=>{this.plantFrame=0;this.refreshDetail();});
     });
@@ -228,6 +234,18 @@ export class TowerView{
     this.controls.target.copy(c);this.camera.position.copy(c).add(new V(34*Math.sin(a+.28),-34*Math.cos(a+.28),15));this.camera.zoom=6;this.camera.updateProjectionMatrix();this.controls.update();this.refreshDetail();this.draw();}
   resize(){const {width:w,height:h}=this.canvas.parentElement.getBoundingClientRect();if(w<5||h<5)return;
     const half=Math.max(61,34*h/w);this.camera.top=half;this.camera.bottom=-half;this.camera.right=half*w/h;this.camera.left=-this.camera.right;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.refreshDetail();this.draw();}
+  keepTowerInDepthRange(){
+    if(!this.depthBounds)return;
+    // An orthographic zoom changes scale independently of eye distance. Keep
+    // the entire building in front of the eye when orbiting a façade bay.
+    const camera=this.camera,back=new V(0,0,1).applyQuaternion(camera.quaternion);
+    const depth=new V().subVectors(camera.position,this.depthBounds.center).dot(back);
+    const retreat=Math.max(0,this.depthBounds.radius+3-depth);
+    if(retreat)camera.position.addScaledVector(back,retreat);
+    const far=Math.max(240,Math.ceil(depth+retreat+this.depthBounds.radius+150));
+    if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
+    camera.updateMatrixWorld();
+  }
   draw(){this.renderer.render(this.scene,this.camera);}
   setTowerColour(colour){
     this.mats.mass.color.set(colour);
@@ -237,6 +255,11 @@ export class TowerView{
   load(data,hosts,twist){
     this.hosts=hosts;this.twist=twist;disposeGroup(this.shellGroup);
     const g=architecture(data,twist);this.shell=g.shell;this.receivers=g.receivers;this.clearSolar();
+    this.buildingBounds=g.mass.boundingSphere.clone();
+    if(g.supports.attributes.position.count)this.buildingBounds.union(g.supports.boundingSphere);
+    this.depthBounds=this.buildingBounds.clone();
+    this.removedVoxels=new Set(data.removed.map(cell=>cell.join(',')));
+    this.keepTowerInDepthRange();
     this.shellGroup.add(new T.Mesh(g.mass,this.mats.mass),new T.Mesh(g.supports,this.mats.supports),new T.LineSegments(g.wire,this.mats.wire));
     this.draw();
   }
@@ -300,6 +323,9 @@ export class TowerView{
     }
     if(version!==this.version)return;
     this.adaptive=records.length>32||records.reduce((n,r)=>n+models.get(r.key).g.index.count,0)>24000000;
+    this.depthBounds=this.buildingBounds.clone();
+    for(const r of records)this.depthBounds.union(r.bounds);
+    this.keepTowerInDepthRange();
     this.models=models;this.records=records;this.renderPlants();return records;
   }
   refreshDetail(){if(this.adaptive)this.renderPlants();}
