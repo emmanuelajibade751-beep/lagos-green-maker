@@ -1,4 +1,6 @@
 import {baySelection,bayId} from './bay-selection.js';
+import {facadeStudio} from './facade-studio.js';
+import {buildFacade,facadeSource,facadeKind,planFacade,parts as facadeAddress} from './facade-placement.js';
 import {towerCatalogue} from './visual-catalogue.js';
 import {pilotStudio} from './pilot-studio.js';
 import {localPoint,plantingSites,refitRecipe,planPilot} from './pilot-layout.js';
@@ -31,6 +33,8 @@ let result=null,proposal=null,drawPromise,revision=0,mapValues=null;
 let book={cases:{}};
 let picker,baseGeometry,hostKeys=[],featureUndo,featureViewer,featurePreviewToken=0;
 let towerGallery,pilot,composedData,hybrid,hybridAnchor=null,featureVersion=0;
+let facadeShop,originalTower;
+const facadeUndo=new Map();
 let shelf, mix, dock, goTo, batch=new Set(), basketItems;
 const tab=id=>goTo?.(id);
 try{const prior=JSON.parse(localStorage.getItem(storage));if(prior?.cases)book=prior;}catch{}
@@ -254,7 +258,10 @@ async function loadTower(id,twist=twisted,copyForm=true){
   tell('Loading tower geometry…');view.canvas.style.opacity='.45';view.version=++frame;
   const c=atlas.cases.find(x=>x.id===id);syncTowerMenus(id);
   const res=await fetch('data/cases/'+id+'.json');if(!res.ok)throw Error('Tower geometry could not load.');
-  const received=await res.json();if(token!==request)return;baseGeometry=received;
+  const received=await res.json();if(token!==request)return;
+  const assembled=await buildFacade(received,id,book.facades?.[id+(twist?'-T':'-S')]);
+  if(token!==request)return;originalTower=received;baseGeometry=assembled;
+  for(const g of assembled.facadeGroups||[]){const c=atlas.cases.find(x=>x.id===g.id);g.label=c.code+' · '+c.name;}
   const caseKey=id+(twist?'-T':'-S');hybridAnchor=book.picks?.[caseKey]?.at(-1)??null;
   const {data,keys}=composeFeatures(baseGeometry,book.features?.[caseKey]||{});
   composedData=data;barriers=featureBarriers(data,twist);hostKeys=keys;featureUndo=null;$('undoFeature').disabled=true;write('featureStatus','');
@@ -267,6 +274,7 @@ async function loadTower(id,twist=twisted,copyForm=true){
   const s=spec(species(),cfg);const best=hosts.filter(h=>!fit(s,h));
   const first=(best.length?best:hosts).slice().sort((a,b)=>Math.abs(a.z-48)+a.face*15-Math.abs(b.z-48)-b.face*15)[0];
   selected=saved?.config?.plant===cfg.plant&&hosts[saved.selected]?saved.selected:first?.id??null;
+  facadeShop?.refresh();
   write('caseName',tower.name.replaceAll(' - ',' · '));write('caseCode',tower.code+'   /   '+(tower.stage||tower.family)+'   /   '+(twisted?'45° twist':'Straight'));
   $('straight').setAttribute('aria-pressed',String(!twisted));$('twist').setAttribute('aria-pressed',String(twisted));
   write('solarResult','');refreshFit();await draw();if(token!==request)return;save();tell('Drag to orbit · Scroll to zoom · Click a surface to inspect');queueSun();
@@ -278,8 +286,8 @@ function colourAppliedBalconies(){
   $('deckStyleKey').hidden=!available;
   view.colourBalconies(available?order:[],!!(available&&$('deckStyleToggle').checked));
 }
-function setFeatures(next,statusId='featureStatus'){
-  const edit=composeFeatures(baseGeometry,next),index=new Map(edit.keys.map((key,i)=>[key,i]));
+function setFeatures(next,statusId='featureStatus',newBase=baseGeometry){
+  const edit=composeFeatures(newBase,next),index=new Map(edit.keys.map((key,i)=>[key,i]));
   const prior=book.features?.[snapshotKey()]||{};
   const nextHosts=edit.data.hosts.map(unpack),picked=new Set(picker.values());
   const nextBarriers=featureBarriers(edit.data,twisted),newBarriers=nextBarriers.filter(b=>prior[b.bay]?.[b.slot]!==b.id);
@@ -303,12 +311,56 @@ function setFeatures(next,statusId='featureStatus'){
       write(statusId,'This feature intersects existing planting. Move the affected plants or choose a different bay.');return false;
     }
   }
-  barriers=nextBarriers;featureVersion++;
+  baseGeometry=newBase;barriers=nextBarriers;featureVersion++;
   stopPlay();stale(false);draft=null;editing=null;undoState=null;gesture=null;placedInRegion=false;batch.clear();
   selected=index.get(hostKeys[selected])??0;hosts=nextHosts;items=placed;hostKeys=edit.keys;composedData=edit.data;
   for(const h of hosts)h.picked=picked.has(bayId(h));
   (book.features??={})[snapshotKey()]=next;
   view.load(edit.data,hosts,twisted);colourAppliedBalconies();syncInputs();refreshFit();draw();save();queueSun();return true;
+}
+function facadeState(){
+  const removed=view?.removedVoxels||new Set();
+  return {ready:loaded,twist:twisted,key:tower?snapshotKey():'',picked:picker?.values()||[],removed,
+    history:tower?book.facades?.[snapshotKey()]||[]:[],canUndo:tower&&(facadeUndo.has(snapshotKey())||book.facades?.[snapshotKey()]?.length>0),empty(id){
+      const {f,c,k}=facadeAddress(id);
+      return removed.has([[c,0],[7,c],[7-c,7],[0,7-c]][f].concat(k).join(','));
+    }};
+}
+async function changeFacade(edit,key,index=null){
+  const revisionAtStart=featureVersion,token=request,history=book.facades?.[key]||[];
+  const valid=()=>loaded&&key===snapshotKey()&&request===token&&featureVersion===revisionAtStart;
+  if(!valid())throw Error('Choose a tower first.');
+  if(index!==null&&!history[index])throw Error('This placement has changed. Open the saved arrangement again.');
+  const undo=!edit&&index===null;
+  if(undo&&!history.length&&!facadeUndo.has(key))return 'There are no façade placements to undo.';
+  const next=index!==null?(edit?history.map((old,i)=>i===index?edit:old):history.filter((_,i)=>i!==index)):
+    edit?[...history,edit]:(facadeUndo.get(key)||history.slice(0,-1));
+  let count;
+  if(edit){
+    const src=await facadeSource(edit.caseId);
+    if(!valid())throw Error('The tower changed. Place the study again.');
+    const {cells,cuts}=planFacade(src,edit),s=facadeState();
+    count=facadeKind(edit.caseId)==='opening'?(index!==null?cuts.size:[...cuts.keys()].filter(k=>!s.removed.has(k)).length):[...cells].filter(([b,p])=>!(p.span||[b]).some(s.empty)).length;
+    if(!count)throw Error('No matching geometry at this location. Choose another bay or change the distribution.');
+    if(history.length&&JSON.stringify(edit)===JSON.stringify(index===null?history.at(-1):history[index]))return 'This placement is already on the tower.';
+  }
+  const base=await buildFacade(originalTower,tower.id,next);
+  if(!valid())throw Error('The design changed while loading. Try the placement again.');
+  const layers=book.features?.[key]||{};
+  {
+    const removed=new Set(base.removed.map(p=>p.join(',')));
+    for(const bay of Object.keys(layers)){
+      if(bay.startsWith('host-')){const i=+bay.slice(5);if(!base.hosts[i]||(base.hostKeys?.[i]||'base-'+i)!==(baseGeometry.hostKeys?.[i]||'base-'+i))throw Error('This change affects a fitted interior support. Undo that support or choose another area.');continue;}
+      const {f,c,k}=facadeAddress(+bay),p=[[c,0],[7,c],[7-c,7],[0,7-c]][f];
+      if(removed.has([...p,k].join(',')))throw Error('This cut crosses an added balcony or support. Move that feature or choose another area.');
+    }
+  }
+  for(const g of base.facadeGroups||[]){const c=atlas.cases.find(x=>x.id===g.id);g.label=c.code+' · '+c.name;}
+  if(!setFeatures(layers,'fcStatus',base))throw Error($('fcStatus').textContent);
+  if(undo)facadeUndo.delete(key);else facadeUndo.set(key,history);
+  (book.facades??={})[key]=next;featureUndo=null;$('undoFeature').disabled=true;
+  picker.restore(picker.values());hybrid?.refresh();save();
+  return edit?(atlas.cases.find(c=>c.id===edit.caseId).code+(index===null?' applied · ':' updated · ')+count+(facadeKind(edit.caseId)==='opening'?' voxels removed.':' placements.')):undo?'Last façade edit undone.':'Placement removed.';
 }
 function applyFeature(id){applyStyles([id]);}
 function applyStyles(ids,remove=false,custom){
@@ -632,12 +684,13 @@ function drawSolarScale(){
 }
 function updateAB(){$('before').setAttribute('aria-pressed',String(!proposal?.showB));$('after').setAttribute('aria-pressed',String(!!proposal?.showB));}
 function bind(){
-  dock=towerWindow(()=>{pilot?.endBrush();picker.enable(false);hybrid?.finishPick(picker.values());manual=false;write('place','Place by hand');if(pilot?.finishPreview())draw();});
+  dock=towerWindow(()=>{pilot?.endBrush();picker.enable(false);hybrid?.finishPick(picker.values());facadeShop?.finishPick();manual=false;write('place','Place by hand');if(pilot?.finishPreview())draw();});
   $('basket').ontoggle=updateBasket;
   $('chooseBay').onclick=()=>{dock.expand();if(region()==='picked')picker.enable(true);};
   $('mixBay').onclick=()=>{dock.expand();if(val('mixScope')==='picked')picker.enable(true);};
   picker=baySelection(view,(ids,touched)=>{
     if(touched!=null)hybridAnchor=touched;
+    facadeShop?.picks();
     for(const h of hosts)h.picked=ids.has(bayId(h));
     if(loaded){
       (book.picks??={})[snapshotKey()]=[...ids];
@@ -647,6 +700,10 @@ function bind(){
     }
     write('featureStatus',ids.size+' façade bays selected.');
   });
+  $('facades').after($('hybrid'));
+  facadeShop=facadeStudio({atlas,state:facadeState,apply:changeFacade,undo:key=>changeFacade(null,key),remove:(i,key)=>changeFacade(null,key,i),restorePicked:ids=>picker.restore(ids),
+    pick:()=>{dock.expand();picker.enable(true);},cancelPick:()=>picker.enable(false),openPick:()=>dock.expand(),closePick:()=>dock.collapse(),
+    hit:(x,y)=>picker.hitAt(x,y),highlight:ids=>picker.hint(ids)});
   $('deckStyleToggle').onchange=()=>{book.showBalconyStyles=$('deckStyleToggle').checked;colourAppliedBalconies();save();};
   $('deckStyleToggle').checked=book.showBalconyStyles!==false;
   hybrid=hybridBuilder({read:hybridState,pick:ids=>{if(ids)picker.restore(ids);dock.expand();picker.enable(true);},
@@ -789,6 +846,7 @@ async function init(){
   pilot.sync();
   const openLinkedView=()=>{
     const section=location.hash.slice(1);
+    if(section==='facades'){tab('design');$('facades').scrollIntoView({block:'start'});return;}
     if(section==='hybrid-zones'||section==='hybrid-joined'){
       tab('hybrid');hybrid.open(section==='hybrid-zones'?'zones':'joined');return;
     }

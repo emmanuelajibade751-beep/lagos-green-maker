@@ -48,7 +48,13 @@ export function architecture(data,twist){
       for(let i=0;i<4;i++)line(r[i],r[(i+1)%4]);
     }
   }
-  for(const [poly,z] of data.decks){
+  const groupDecks=new Set(),groupBeams=new Set(),tinted=[];
+  for(const group of data.facadeGroups||[]){
+    for(const i of group.decks)groupDecks.add(i);
+    for(const i of group.beams)groupBeams.add(i);
+  }
+  for(const [deckIndex,[poly,z]] of data.decks.entries()){
+    const begin=supports.length;
     const cx=poly.reduce((t,p)=>t+p[0],0)/poly.length,cy=poly.reduce((t,p)=>t+p[1],0)/poly.length;
     const edges=[cy,32-cx,32-cy,cx],face=edges.indexOf(Math.min(...edges));
     const pts=poly.map(([x,y])=>new T.Vector2(x,y));
@@ -59,6 +65,7 @@ export function architecture(data,twist){
       const a=poly[i],b=poly[(i+1)%poly.length];
       quad(supports,[...a,z],[...b,z],[...b,z-.2],[...a,z-.2]);line([...a,z],[...b,z]);
     }
+    if(groupDecks.has(deckIndex))tinted.push([begin,supports.length]);
   }
   function beam(a,b,width,frameFace=null){
     const p=new V(...a),q=new V(...b),v=q.clone().sub(p).normalize();
@@ -78,12 +85,24 @@ export function architecture(data,twist){
     }
     quad(supports,...r);
   }
-  for(const [a,b,size] of data.beams)beam(a,b,size);
+  for(const [i,[a,b,size,face]] of data.beams.entries()){
+    const begin=supports.length;beam(a,b,size,face??null);
+    if(groupBeams.has(i))tinted.push([begin,supports.length]);
+  }
   for(const poly of data.guards)for(let i=1;i<poly.length;i++)beam(poly[i-1],poly[i],.035);
+  const frameStart=supports.length;
   if(data.frame)for(const [f,u,d,z] of data.slots)for(const [a,b,w] of data.frame){
     const pos=v=>pt(f,u+v[0],d+v[1],z+v[2]);beam(pos(a),pos(b),w,f);
   }
-  return {receivers,mass:geom(mass),supports:geom(supports),wire:geom(wire),shell:new Float32Array([...mass,...supports])};
+  if(data.facadeGroups?.some(g=>g.frame)&&supports.length>frameStart)tinted.push([frameStart,supports.length]);
+  let colours;
+  if(tinted.length){
+    colours=new Float32Array(supports.length).fill(1);
+    const ink=new T.Color('#83ad91');
+    for(const [lo,hi] of tinted)for(let i=lo;i<hi;i+=3){colours[i]=ink.r;colours[i+1]=ink.g;colours[i+2]=ink.b;}
+  }
+  const shell=new Float32Array(mass.length+supports.length);shell.set(mass);shell.set(supports,mass.length);
+  return {receivers,mass:geom(mass),supports:geom(supports,colours),wire:geom(wire),shell};
 }
 const modelCache=new Map(),rawCache=new Map(),rawSizes=new Map();
 const cacheBudget=96*1024*1024;
@@ -261,6 +280,7 @@ export class TowerView{
     this.depthBounds=this.buildingBounds.clone();
     this.removedVoxels=new Set(data.removed.map(cell=>cell.join(',')));
     this.keepTowerInDepthRange();
+    this.mats.supports.vertexColors=!!g.supports.getAttribute('color');this.mats.supports.needsUpdate=true;
     this.shellGroup.add(new T.Mesh(g.mass,this.mats.mass),new T.Mesh(g.supports,this.mats.supports),new T.LineSegments(g.wire,this.mats.wire));
     this.draw();
   }

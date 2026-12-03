@@ -35,7 +35,7 @@ export function composeFeatures(base,layers){
   const data={...base,decks:[...base.decks],beams:[...base.beams],guards:[],hosts:[...base.hosts]};
   data.featureParts=[];data.hybrids={};data.outlines={};
   const openings=new Map();
-  const keys=base.hosts.map((_,i)=>'base-'+i);
+  const keys=base.hostKeys?[...base.hostKeys]:base.hosts.map((_,i)=>'base-'+i);
   const edges=new Map();
   if(Object.keys(layers).length)for(const [kind,face,x,y,z,,depth] of base.hosts){
     if(!['Balcony','Court','Terrace'].includes(kind))continue;

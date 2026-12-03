@@ -50,9 +50,10 @@ export function baySelection(view,changed){
   const tint=new Mesh(new BufferGeometry(),new MeshBasicMaterial({color:0x207ab6,transparent:true,opacity:.48,
     side:DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   view.scene.add(tint);
+  let suggested=[];
   function tintSelection(){
     const vertices=[];
-    for(const id of selected){
+    for(const id of working?selected:suggested){
       const face=Math.floor(id/200),col=id%8,floor=Math.floor(id%200/8);
       const step=view.twist ? 0.5 : 1;
       for(let k=floor;k<floor+1;k+=step){
@@ -62,7 +63,7 @@ export function baySelection(view,changed){
     }
     tint.geometry.dispose();tint.geometry=new BufferGeometry();
     tint.geometry.setAttribute('position',new Float32BufferAttribute(vertices,3));
-    tint.visible=working&&!!vertices.length;view.draw();
+    tint.visible=!!vertices.length;view.draw();
   }
   function draw(){
     if(!working)return;
@@ -97,7 +98,7 @@ export function baySelection(view,changed){
   function enable(on){
     working=on;start=null;end=null;canvas.hidden=!on;mode.hidden=!on;
     button.setAttribute('aria-pressed',String(on));button.textContent=on?'Orbit tower':'Select bays';
-    document.getElementById('boxHelp').hidden=!on;tint.visible=working&&!!selected.size;view.draw();draw();
+    document.getElementById('boxHelp').hidden=!on;tintSelection();draw();
   }
   const point=e=>{const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
   canvas.onpointerdown=e=>{if(e.button!==0||!e.isPrimary)return;start=end=point(e);canvas.setPointerCapture(e.pointerId);draw();};
@@ -113,7 +114,18 @@ export function baySelection(view,changed){
   };
   new ResizeObserver(draw).observe(canvas.parentElement);view.controls.addEventListener('change',draw);
   button.onclick=()=>enable(!working);document.getElementById('clearBays').onclick=()=>{selected.clear();notify();};
-  return {enable,values:()=>[...selected],restore(ids){
+  function hitAt(clientX,clientY){
+    const rect=view.canvas.getBoundingClientRect();
+    if(!rect.width||!rect.height)return null;
+    view.hit.setFromCamera({x:2*(clientX-rect.left)/rect.width-1,y:1-2*(clientY-rect.top)/rect.height},view.camera);
+    const hit=view.hit.intersectObjects(view.shellGroup.children.filter(o=>o.isMesh),false)[0];
+    if(!hit)return null;
+    const {x,y,z}=hit.point,theta=view.twist?-Math.PI*z/400:0;
+    const px=16+(x-16)*Math.cos(theta)-(y-16)*Math.sin(theta),py=16+(x-16)*Math.sin(theta)+(y-16)*Math.cos(theta);
+    const edges=[py,32-px,32-py,px],face=edges.indexOf(Math.min(...edges));
+    return bayId({x:px,y:py,z:Math.max(0,Math.min(99.999,z)),face});
+  }
+  return {enable,hitAt,hint(ids){suggested=ids;tintSelection();},values:()=>[...selected],restore(ids){
     selected=new Set((ids||[]).filter(id=>Number.isInteger(id)&&id>=0&&id<800&&available(Math.floor(id/200),id%8,Math.floor(id%200/8))));
     notify();
   },draw};

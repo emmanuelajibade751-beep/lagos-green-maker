@@ -5,7 +5,7 @@ import {plantName} from './catalogue.js';
 const noMass=[];
 for(let z=0;z<25;z++)for(let y=0;y<8;y++)for(let x=0;x<8;x++)noMass.push([x,y,z]);
 function triangles(base,changes,twist,part){
-  const built=architecture({...base,removed:noMass,decks:[],guards:[],beams:[],slots:[],frame:null,...changes},twist);
+  const built=architecture({...base,removed:noMass,decks:[],guards:[],beams:[],slots:[],frame:null,facadeGroups:[],...changes},twist);
   const points=built[part].attributes.position.array;
   for(const geo of [built.mass,built.supports,built.wire])geo.dispose();
   return points;
@@ -44,10 +44,15 @@ export function impactScene(state){
     if(tri.length)groups.push({label,triangles:tri});
   }
   const {data}=composeFeatures(base,layers);
-  if(base.decks.length)hardware('Original decks and balconies',{decks:base.decks});
-  if(base.beams.length)hardware('Original structural members',{beams:base.beams});
-  if(data.baseGuards.length)hardware('Original guardrails',{guards:data.baseGuards});
-  if(base.slots?.length&&base.frame)hardware('Original frame assemblies',{slots:base.slots,frame:base.frame});
+  const facadeDecks=new Set(),facadeBeams=new Set();
+  for(const group of base.facadeGroups||[]){
+    group.decks.forEach(i=>facadeDecks.add(i));group.beams.forEach(i=>facadeBeams.add(i));
+    hardware(group.label||'Façade study '+group.id,{decks:group.decks.map(i=>base.decks[i]),beams:group.beams.map(i=>base.beams[i]),frame:group.frame?base.frame:null,slots:group.frame?base.slots:[]});
+  }
+  if(base.decks.length)hardware('Original decks and balconies',{decks:base.decks.filter((d,i)=>!facadeDecks.has(i))});
+  if(base.beams.length)hardware('Original structural members',{beams:base.beams.filter((b,i)=>!facadeBeams.has(i))});
+  if(data.baseGuards.length)hardware(base.facadeGroups?.length?'Tower guardrails':'Original guardrails',{guards:data.baseGuards});
+  if(base.slots?.length&&base.frame&&!base.facadeGroups?.some(g=>g.frame))hardware('Original frame assemblies',{slots:base.slots,frame:base.frame});
   for(const feature of featureTypes){
     const parts=data.featureParts.filter(p=>p.id===feature.id);
     if(!parts.length)continue;
