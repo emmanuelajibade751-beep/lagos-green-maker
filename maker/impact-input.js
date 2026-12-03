@@ -43,19 +43,16 @@ export function impactScene(state){
     const tri=triangles(base,geometry,twist,'supports');
     if(tri.length)groups.push({label,triangles:tri});
   }
+  const {data}=composeFeatures(base,layers);
   if(base.decks.length)hardware('Original decks and balconies',{decks:base.decks});
   if(base.beams.length)hardware('Original structural members',{beams:base.beams});
-  if(base.guards.length)hardware('Original guardrails',{guards:base.guards});
+  if(data.baseGuards.length)hardware('Original guardrails',{guards:data.baseGuards});
   if(base.slots?.length&&base.frame)hardware('Original frame assemblies',{slots:base.slots,frame:base.frame});
   for(const feature of featureTypes){
-    const subset={};let count=0;
-    for(const [bay,parts] of Object.entries(layers)){
-      if(parts[feature.slot]===feature.id){subset[bay]={[feature.slot]:feature.id};count++;}
-    }
-    if(!count)continue;
-    const {data}=composeFeatures(base,subset);
-    hardware(feature.name+' · '+count+' added',{decks:data.decks.slice(base.decks.length),
-      guards:data.guards.slice(base.guards.length),beams:data.beams.slice(base.beams.length)});
+    const parts=data.featureParts.filter(p=>p.id===feature.id);
+    if(!parts.length)continue;
+    hardware(feature.name+' · '+parts.length+' added',{decks:parts.map(p=>data.decks[p.deckStart]),
+      guards:parts.flatMap(p=>data.guards.slice(p.guardStart,p.guardEnd)),beams:parts.flatMap(p=>data.beams.slice(p.beamStart,p.beamEnd))});
   }
   const species=new Map(),casters=new Set();
   for(const {key,p,a} of records){

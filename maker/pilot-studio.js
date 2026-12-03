@@ -1,6 +1,6 @@
 import {plantName} from './catalogue.js';
 import {faces,spec,stageNames} from './rules.js';
-import {arrangeNew,configFor,configurations,plantingSites,positionOnPilot,planPilot} from './pilot-layout.js';
+import {refitRecipe,arrangeNew,configFor,configurations,plantingSites,positionOnPilot,planPilot} from './pilot-layout.js';
 import {editTargets} from './pilot-picker.js';
 
 const $=id=>document.getElementById(id);
@@ -14,7 +14,7 @@ function svg(tag,attrs){const el=document.createElementNS(svgNS,tag);for(const [
 export function pilotStudio({read,commit,undo,modelPreview,provisions,previewPart,buildPart,openTower,closeTower}){
   let state,sites=[],bySite=new Map(),sample,entries=[],selected=new Set(),choice=0,mode='single',scope='sample';
   let basketKey='',caseKey='',oldHosts,oldItems,brush,showing=false,plan,receipt;
-  let storedPilot;
+  let storedPilot,preferred;
   const section=$('pilotStudio'),modeSelect=$('placementMode'),sampleSelect=$('pilotSample'),list=$('recipeList'),stage=$('pilotPlan');
   const msg=text=>{$('pilotMessage').textContent=text;};
   const hideExtras=()=>{$('provisionList').replaceChildren();};
@@ -85,7 +85,8 @@ export function pilotStudio({read,commit,undo,modelPreview,provisions,previewPar
       hideExtras();
       const last=changedTower?storedPilot:null;
       const best=sites.find(s=>s.members.some(m=>m.h.id===state.selected)&&s.kind!=='Wall')||sites.find(s=>s.kind!=='Wall')||sites[0];
-      sample=bySite.get(last?.sample)||(!changedTower&&bySite.get(sample?.id))||best;
+      const preferredSite=preferred?.key===state.key&&bySite.get(preferred.id);
+      sample=preferredSite||bySite.get(last?.sample)||(!changedTower&&bySite.get(sample?.id))||best;
       if(last?.entries&&Array.isArray(last.entries))entries=last.entries.filter(e=>state.members.includes(e.config?.plant)&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&e.config.stage>=0&&e.config.stage<=2);
       entries=entries.filter(e=>state.members.includes(e.config.plant));
       for(const id of state.members)if(!entries.some(e=>e.config.plant===id)){
@@ -93,6 +94,7 @@ export function pilotStudio({read,commit,undo,modelPreview,provisions,previewPar
       }
       if(last){scope=last.scope||'sample';selected=new Set((last.selected||[]).filter(id=>bySite.has(id)));}
       else selected=new Set([...selected].filter(id=>bySite.has(id)));
+      if(preferredSite){scope='sample';entries=refitRecipe(sample,entries,state.byPlant,state.twist);}
       basketKey=memberKey;chooseSample(sample.id,true);
     }else if(oldItems!==state.items){updateTargets();}
     oldItems=state.items;
@@ -171,13 +173,13 @@ export function pilotStudio({read,commit,undo,modelPreview,provisions,previewPar
   for(const [id,x,y] of [['pilotLeft',-.1,0],['pilotRight',.1,0],['pilotIn',0,-.1],['pilotOut',0,.1]]){
     $(id).onclick=()=>{const e=entries[choice];if(!e)return;e.x=Math.max(-.5,Math.min(.5,e.x+x/sample.w));e.y=Math.max(-.5,Math.min(.5,e.y+y/sample.d));drawPlan();updateTargets();};
   }
-  modeSelect.onchange=()=>{mode=modeSelect.value;sync();save();};sampleSelect.onchange=()=>chooseSample(sampleSelect.value);
+  modeSelect.onchange=()=>{mode=modeSelect.value;sync();save();};sampleSelect.onchange=()=>{preferred=null;chooseSample(sampleSelect.value);};
   $('pilotRegion').onchange=()=>{if($('pilotRegion').value==='custom'){scope='custom';updateTargets();}else setScope($('pilotRegion').value);};
   $('pilotStartPick').onclick=()=>pick(false);$('pilotChooseSurface').onclick=()=>pick(true);
   function pick(pilotMode){
     openTower();endBrush();
     brush=editTargets({view:state.view,sites:pilotMode?sites:allowed(),selected:pilotMode?[sample.id]:selected,pilotMode,
-      onChange:ids=>{if(pilotMode){chooseSample(ids[0]);}else{scope='custom';selected=new Set(ids);updateTargets();}},
+      onChange:ids=>{if(pilotMode){preferred=null;chooseSample(ids[0]);}else{scope='custom';selected=new Set(ids);updateTargets();}},
       onDone:()=>{endBrush();closeTower();}});
   }
   function endBrush(){brush?.();brush=null;}
@@ -250,5 +252,5 @@ export function pilotStudio({read,commit,undo,modelPreview,provisions,previewPar
     if(!key){msg('Drop onto a visible receiving surface, or use Highlight on tower.');return;}
     scope='custom';selected=new Set([key]);updateTargets();showReport();
   });
-  return {sync,endBrush,finishPreview(){if(showing){showing=false;return true;}return false;}};
+  return {sync,endBrush,prefer(id,key){preferred={id,key};sync(true);},finishPreview(){if(showing){showing=false;return true;}return false;}};
 }

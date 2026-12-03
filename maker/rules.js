@@ -3,8 +3,8 @@ export const stageNames=['Establishment','Intermediate','Developed'];
 export const groups=['Balcony','Frame','Scaffold','Spine','Court','Roof','Wall'];
 export const metres=n=>Number(n.toFixed(2)).toString();
 export function unpack(row,id){
-  const [kind,face,x,y,z,w,d,h,rail,railProfile]=row;
-  return {id,kind,face,x,y,z,w,d,h,rail:!!rail,railProfile,level:Math.floor(z/4)+1};
+  const [kind,face,x,y,z,w,d,h,rail,railProfile,backProfile,railRanges]=row;
+  return {id,kind,face,x,y,z,w,d,h,rail:!!rail,railProfile,backProfile,railRanges,level:Math.floor(z/4)+1};
 }
 export function warp(x,y,z,twist){
   const a=twist?Math.PI*z/400:0,c=Math.cos(a),s=Math.sin(a);
@@ -48,13 +48,45 @@ export function spec(p,c){
   return {w:Math.max(c.width,stage.dims[0]*c.size),d:Math.max(c.depth,stage.dims[1]*c.size),
     h:height,bottom:Math.min(0,c.height+stage.dims[2]*c.size),mount,ground:c.type==='Ground-connected bed',ref};
 }
+// Clearance for a complete rectangular footprint across the piecewise-linear slab.
+export function floorRange(h,s,u){
+  if(!h.backProfile)return [-(h.d-s.d)/2,(h.d-s.d)/2];
+  const lo=u-s.w/2,hi=u+s.w/2;
+  function extreme(line,front){
+    let value=front?Infinity:-Infinity;
+    for(let i=1;i<line.length;i++){
+      const [x,y]=line[i-1],[a,b]=line[i],l=Math.max(x,lo),r=Math.min(a,hi);
+      if(r<=l+1e-8)continue;
+      for(const q of [l,r]){
+        const v=y+(b-y)*(q-x)/(a-x);
+        value=front?Math.min(value,v):Math.max(value,v);
+      }
+    }
+    return value;
+  }
+  return [extreme(h.backProfile,false)+s.d/2,extreme(h.railProfile,true)-s.d/2];
+}
+function floorColumns(h,s){
+  const n=Math.max(1,Math.min(24,Math.floor((h.w+.005)/Math.max(s.w,.18))));
+  const margin=(h.w-s.w)/2;
+  const regular=Array.from({length:n},(_,i)=>(i+.5-n/2)*h.w/n);
+  if(!h.backProfile)return regular;
+  const breaks=[-margin,margin,...h.railProfile.concat(h.backProfile).flatMap(([x])=>[x-s.w/2,x+s.w/2])].filter(u=>Math.abs(u)<=margin+.001).sort((a,b)=>a-b);
+  return [...new Set([...regular,...breaks,...breaks.slice(1).map((x,i)=>(breaks[i]+x)/2)])];
+}
+export function railFitsAt(s,h,du){
+  return !h.railRanges||h.railRanges.some(([a,b])=>du-s.w/2>=a-.005&&du+s.w/2<=b+.005);
+}
 export function fit(s,h){
   if(s.ground) return 'Needs connected ground';
   if(s.mount==='wall'&&h.kind!=='Wall') return 'Needs a wall fixing';
   if(s.mount==='rail'&&!h.rail&&h.kind!=='Frame'&&h.kind!=='Scaffold') return 'Needs a rail or frame';
+  if(s.mount==='rail'&&h.railRanges&&!h.railRanges.some(([a,b])=>b-a>=s.w-.005))return 'Needs an uninterrupted rail';
   if(s.mount==='floor'&&h.kind==='Wall') return 'Needs a floor or shelf';
   if(s.w>h.w+.005) return 'Too wide';
-  if(s.d>h.d+.005) return 'Too deep';
+  if(s.d>h.d+.005){
+    if(s.mount!=='floor'||!h.backProfile||!floorColumns(h,s).some(u=>{const [a,b]=floorRange(h,s,u);return a<=b+.005;}))return 'Too deep';
+  }
   if(s.h>h.h+.005) return 'Too tall';
   return '';
 }
@@ -75,6 +107,10 @@ export function anchor(h,s,twist,du=0,dv=0){
     const u=lateral+Math.sin(angle)*inset,v=y0+(lateral-x0)*slope-Math.cos(angle)*inset;
     return {hostId:h.id,p:hostPoint(h,twist,u,v),a:h.face*Math.PI/2+(twist?Math.PI*h.z/400:0)-angle,
       railU:u,railV:v,railAngle:angle};
+  }
+  if(s.mount==='floor'&&h.backProfile){
+    const [lo,hi]=floorRange(h,s,lateral);
+    return {hostId:h.id,p:hostPoint(h,twist,lateral,Math.max(lo,Math.min(hi,dv))),a:h.face*Math.PI/2+(twist?Math.PI*h.z/400:0)};
   }
   const depth=s.mount==='rail'?marginV+(s.overhang||0):s.mount==='wall'?s.d/2:Math.max(-marginV,Math.min(marginV,dv));
   return {hostId:h.id,p:hostPoint(h,twist,lateral,depth),a:h.face*Math.PI/2+(twist?Math.PI*h.z/400:0)};
@@ -97,6 +133,21 @@ export function slotsFor(hosts,s,region,selected){
   const out=[];
   for(const h of hosts){
     if(!includesHost(h,region,selected)||fit(s,h))continue;
+    if(h.railRanges&&s.mount==='rail'){
+      for(const [a,b] of h.railRanges){
+        const n=Math.floor((b-a+.005)/Math.max(s.w,.18));
+        for(let i=0;i<n;i++)out.push({host:h.id,u:a+(i+.5)*(b-a)/n,v:0});
+      }
+      continue;
+    }
+    if(h.backProfile&&s.mount==='floor'){
+      for(const u of floorColumns(h,s)){
+        const [lo,hi]=floorRange(h,s,u);if(lo>hi+.005)continue;
+        const n=Math.max(1,Math.min(12,1+Math.floor((hi-lo+.005)/Math.max(.18,s.d))));
+        for(let i=0;i<n;i++)out.push({host:h.id,u,v:n===1?(lo+hi)/2:lo+i*(hi-lo)/(n-1)});
+      }
+      continue;
+    }
     const nx=Math.min(24,Math.max(1,Math.floor((h.w+.005)/Math.max(.18,s.w))));
     const ny=s.mount==='floor'?Math.min(12,Math.max(1,Math.floor((h.d+.005)/Math.max(.18,s.d)))):1;
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)

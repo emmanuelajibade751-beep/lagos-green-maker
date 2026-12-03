@@ -93,7 +93,7 @@ export function baySelection(view,changed){
       const args=[start.x,start.y,end.x-start.x,end.y-start.y];pen.fillRect(...args);pen.strokeRect(...args);pen.setLineDash([]);
     }
   }
-  function notify(){document.getElementById('pickedCount').textContent=selected.size+' bays selected';changed(selected);tintSelection();draw();}
+  function notify(touched=null){document.getElementById('pickedCount').textContent=selected.size+' bays selected';changed(selected,touched);tintSelection();draw();}
   function enable(on){
     working=on;start=null;end=null;canvas.hidden=!on;mode.hidden=!on;
     button.setAttribute('aria-pressed',String(on));button.textContent=on?'Orbit tower':'Select bays';
@@ -109,7 +109,7 @@ export function baySelection(view,changed){
     const op=e.altKey?'remove':e.shiftKey?'add':mode.value;
     if(op==='replace')selected=new Set();
     for(const id of hits)op==='remove'?selected.delete(id):selected.add(id);
-    start=end=null;notify();
+    start=end=null;notify(hits.filter(id=>selected.has(id)).at(-1));
   };
   new ResizeObserver(draw).observe(canvas.parentElement);view.controls.addEventListener('change',draw);
   button.onclick=()=>enable(!working);document.getElementById('clearBays').onclick=()=>{selected.clear();notify();};

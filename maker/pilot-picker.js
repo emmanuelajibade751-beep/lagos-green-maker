@@ -2,6 +2,11 @@ import * as T from '../tower_preview/vendor/three.module.js';
 import {warp} from './rules.js';
 
 function corners(site,twist){
+  if(site.style&&site.polygon){
+    const c=[1,0,-1,0][site.face],s=[0,1,0,-1][site.face];
+    const vertices=site.polygon.map(([u,v])=>warp(c*u+s*v,s*u-c*v,site.z+.045,twist));
+    return T.ShapeUtils.triangulateShape(site.polygon.map(p=>new T.Vector2(...p)),[]).map(t=>t.map(i=>vertices[i]));
+  }
   // The receiving patch, including recessed courts, is drawn at its model coordinates.
   const points=[];
   for(const {h} of site.members){
@@ -36,7 +41,7 @@ export function editTargets({view,sites,selected,onChange,onDone,pilotMode=false
   const pos=[],inks=[],display=[];
   for(const [i,site] of sites.entries()){
     const color=i+1,coords=corners(site,view.twist),start=pos.length;
-    for(const [a,b,c,d] of coords)for(const p of [a,b,c,a,c,d]){
+    for(const poly of coords)for(const p of poly.length===3?poly:[poly[0],poly[1],poly[2],poly[0],poly[2],poly[3]]){
       pos.push(...p);inks.push((color&255)/255,((color>>8)&255)/255,((color>>16)&255)/255);
       display.push(0,0,0,0);
     }

@@ -1,3 +1,4 @@
+import {splitBalcony} from './tower-features.js';
 import * as T from '../tower_preview/vendor/three.module.js';
 import {OrbitControls} from '../tower_preview/vendor/OrbitControls.js';
 import {warp,hostPoint,anchor,spec} from './rules.js';
@@ -253,7 +254,7 @@ export class TowerView{
     this.draw();
   }
   load(data,hosts,twist){
-    this.hosts=hosts;this.twist=twist;disposeGroup(this.shellGroup);
+    this.hosts=hosts;this.twist=twist;this.currentData=data;this.styleSignature=null;this.outlines=data.outlines||{};this.decks=data.decks;disposeGroup(this.shellGroup);
     const g=architecture(data,twist);this.shell=g.shell;this.receivers=g.receivers;this.clearSolar();
     this.buildingBounds=g.mass.boundingSphere.clone();
     if(g.supports.attributes.position.count)this.buildingBounds.union(g.supports.boundingSphere);
@@ -263,7 +264,32 @@ export class TowerView{
     this.shellGroup.add(new T.Mesh(g.mass,this.mats.mass),new T.Mesh(g.supports,this.mats.supports),new T.LineSegments(g.wire,this.mats.wire));
     this.draw();
   }
+  colourBalconies(order,enabled){
+    const data=this.currentData;if(!data)return;
+    const signature=order.join(',');
+    if(this.styleSignature!==signature){
+      this.styleSignature=signature;
+      if(!this.styleLayer){this.styleLayer=new T.Group();this.scene.add(this.styleLayer);}
+      disposeGroup(this.styleLayer);
+      if(!this.styleMaterial)this.styleMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+      const vertices=[],rgb=[],inks=['#519a7f','#dbaa69','#8999a3'].map(c=>new T.Color(c));
+      for(const part of data.featureParts||[]){
+        if(part.slot!=='deck'||!order.length)continue;
+        const [poly,z]=data.decks[part.deckStart],joined=part.id.startsWith('hybrid-');
+        const ids=joined?part.id.split('-').slice(1):[part.id],pieces=joined?splitBalcony(poly,part):[poly];
+        pieces.forEach((points,i)=>{
+          const index=order.indexOf(ids[i]),ink=inks[index<0?2:index];
+          for(const t of T.ShapeUtils.triangulateShape(points.map(p=>new T.Vector2(...p)),[]))for(const j of t){
+            vertices.push(...warp(...points[j],z+.012,this.twist));rgb.push(ink.r,ink.g,ink.b);
+          }
+        });
+      }
+      if(vertices.length)this.styleLayer.add(new T.Mesh(geom(vertices,rgb),this.styleMaterial));
+    }
+    this.styleEnabled=enabled;this.styleLayer.visible=enabled&&!this.heat;this.draw();
+  }
   clearSolar(){
+    if(this.styleLayer)this.styleLayer.visible=!!this.styleEnabled;
     if(this.heat){this.scene.remove(this.heat);this.heat.geometry.dispose();this.heat.material.dispose();this.heat=null;}
   }
   solarMap(grid,values,lo,hi,format){
@@ -299,7 +325,13 @@ export class TowerView{
     mesh.computeBoundingSphere();this.pick=mesh;this.markers.add(mesh);
     // Keep every bay pickable even when its colour overlay is switched off.
     mesh.visible=highlightMatches||regionValues!==null;
-    if(!mesh.visible&&selected){
+    const outline=selected&&this.outlines[selected.id];
+    if(outline){
+      const [points,z]=this.decks[outline.deck],poly=points.map(p=>new T.Vector2(...p));
+      const vertices=T.ShapeUtils.triangulateShape(poly,[]).flatMap(t=>t.flatMap(i=>warp(...points[i],z+.045,this.twist)));
+      this.selection.add(new T.Mesh(geom(vertices),this.mats.selected));
+      if(mesh.visible){obj.scale.set(0,0,0);obj.updateMatrix();mesh.setMatrixAt(arr.indexOf(selected),obj.matrix);}
+    }else if(!mesh.visible&&selected){
       const marker=new T.Mesh(mesh.geometry,this.mats.selected);
       marker.userData.shared=true;
       mesh.getMatrixAt(arr.indexOf(selected),marker.matrix);

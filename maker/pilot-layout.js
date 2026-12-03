@@ -1,4 +1,4 @@
-import {anchor,collides,defaultConfig,fit,holderDimensions,spec,unpack} from './rules.js';
+import {anchor,collides,defaultConfig,fit,holderDimensions,spec,unpack,floorRange,slotsFor,railFitsAt} from './rules.js';
 
 export function localPoint(face,x,y){
   return [[x,-y],[y,x],[-x,y],[-y,-x]][face];
@@ -24,7 +24,7 @@ export function plantingSites(data,hosts,keys,tower){
     const id=deck?'deck-'+deck.id:keys[h.id];
     const kind=h.kind==='Court'?(terrace?'Setback terrace':'Court floor'):h.kind;
     if(!sites.has(id))sites.set(id,{id,kind,face:h.face,z:h.z,level:h.level,members:[],polygon:deck?.polygon.map(([x,y])=>localPoint(h.face,x,y))});
-    const hybrid=data.hybrids?.[h.id];
+    const hybrid=data.outlines?.[h.id]||data.hybrids?.[h.id];
     if(hybrid){
       sites.get(id).style=hybrid.name;
       sites.get(id).polygon=data.decks[hybrid.deck][0].map(([x,y])=>localPoint(h.face,x,y));
@@ -58,7 +58,12 @@ function poseAt(site,entry,byPlant,twist){
   for(const {h,u,v} of site.members){
     const issue=fit(size,h);if(issue){if(!best)problem=issue;continue;}
     const du=x-u,dv=y-v,mu=(h.w-size.w)/2,mv=(h.d-size.d)/2;
-    if(Math.abs(du)>mu+.005||(size.mount==='floor'&&Math.abs(dv)>mv+.005))continue;
+    if(Math.abs(du)>mu+.005)continue;
+    if(size.mount==='rail'&&!railFitsAt(size,h,du)){problem='Needs a rail at this position';continue;}
+    if(size.mount==='floor'){
+      const [lo,hi]=floorRange(h,size,du);
+      if(dv<lo-.005||dv>hi+.005)continue;
+    }
     const actual=anchor(h,size,twist,du,dv),edge=actual.railV??(size.mount==='rail'?Math.max(0,mv)+(size.overhang||0):size.mount==='wall'?size.d/2:dv);
     const delta=Math.abs(dv-edge);
     if(!best||delta<best.delta)best={host:h.id,u:du,v:dv,displayX:(u+(actual.railU??du)-site.u)/site.w,displayY:(v+edge-site.v)/site.d,delta,pose:{...actual,s:size}};
@@ -71,6 +76,13 @@ export function arrangeNew(site,config,entries,plants,twist){
   const previous=entries.map(e=>poseAt(site,e,plants,twist).pose).filter(Boolean);
   for(const {h,u,v} of site.members){
     if(fit(size,h))continue;
+    if((h.backProfile&&size.mount==='floor')||(h.railRanges&&size.mount==='rail')){
+      for(const slot of slotsFor([h],size,'bay',h)){
+        const e={config,x:(u+slot.u-site.u)/site.w,y:(v+slot.v-site.v)/site.d},placed=poseAt(site,e,plants,twist);
+        if(placed.pose&&!previous.some(p=>collides(p,placed.pose)))return e;
+      }
+      continue;
+    }
     const nx=Math.max(1,Math.min(32,Math.floor(h.w/Math.max(.15,size.w))));
     const ny=size.mount==='floor'?Math.max(1,Math.min(24,Math.floor(h.d/Math.max(.15,size.d)))):1;
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
