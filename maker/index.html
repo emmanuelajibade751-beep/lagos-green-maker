@@ -2,7 +2,14 @@
 <header class="mast"><a href="../">Lagos Green Maker</a><span class="divider"></span><strong>Design studio</strong><span class="local">Saved on this device</span></header>
 <main class="inspector" id="catalogue">
 <header class="catalogue-head"><h1>Planting Maker</h1><p>Build a planted tower and test how much sunlight reaches it.</p></header>
-<nav class="workflow" aria-label="Design steps"><a href="#design" aria-current="step"><span>1</span> Tower</a><a href="#choose"><span>2</span> Plants</a><a href="#arrange"><span>3</span> Place</a><a href="#evaluate"><span>4</span> Sunlight</a></nav>
+<nav class="workflow" aria-label="Design steps"><a href="#design" aria-current="step"><span>1</span> Tower</a><a href="#choose"><span>2</span> Plants</a><a href="#arrange"><span>3</span> Place</a><a href="#evaluate"><span>4</span> Sunlight</a>
+<button class="forest-toggle" id="forestToggle" type="button" aria-label="Forest sound" aria-pressed="false" title="Play forest sounds">
+  <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="forest-off" d="m16 9 5 6m0-6-5 6"/><path class="forest-on" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>
+  <span>Forest sound</span>
+</button></nav>
+<audio id="forestAudio" preload="none" loop src="data/tropical-dawn-birds.mp3"></audio>
+<p id="forestError" role="status" hidden></p>
+<script defer src="forest-sound.js"></script>
 <section id="design" class="checkpoint" aria-labelledby="designTitle"><h2 class="chapter-title" id="designTitle">Choose a tower</h2><div id="towerCatalogue"></div><div class="modelbar"><div><label for="family">Strategy family</label><select id="family"></select></div><div><label for="tower">Tower design</label><select id="tower"></select></div><div><label>Form</label><div class="switch"><button id="straight" aria-pressed="true">Straight</button><button id="twist" aria-pressed="false">Twisted 45°</button></div></div></div>
 <details id="hybrid" class="hybrid-builder"><summary>Build a hybrid balcony</summary>
 <div class="hybrid-studio">

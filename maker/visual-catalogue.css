@@ -67,3 +67,19 @@
   .shelf .plant-choice i { font-size:12px; }
   .basket-strip .bag-chips { max-height:4rem; }
 }
+
+.workflow { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+.workflow .forest-toggle {
+  align-self: stretch; display: inline-flex; align-items: center; justify-content: center;
+  gap: 7px; padding: 0 12px; margin: 0; border: 0; border-left: 1px solid var(--line);
+  border-radius: 0; background: transparent; color: var(--pine); font: inherit;
+  font-size: 13px; font-weight: 650; cursor: pointer;
+}
+.forest-toggle svg { width: 20px; height: 20px; }
+.forest-toggle[aria-pressed="true"] { background: #e2ecdf; }
+.forest-toggle[aria-pressed="false"] .forest-on, .forest-toggle[aria-pressed="true"] .forest-off { display: none; }
+.workflow .forest-toggle:focus-visible { outline: 3px solid #a3853c; outline-offset: -3px; }
+@media (max-width: 640px) {
+  .workflow .forest-toggle { width: 44px; padding: 0; min-height: 44px; }
+  .forest-toggle span { display: none; }
+}
