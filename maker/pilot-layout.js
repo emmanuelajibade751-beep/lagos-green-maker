@@ -24,6 +24,11 @@ export function plantingSites(data,hosts,keys,tower){
     const id=deck?'deck-'+deck.id:keys[h.id];
     const kind=h.kind==='Court'?(terrace?'Setback terrace':'Court floor'):h.kind;
     if(!sites.has(id))sites.set(id,{id,kind,face:h.face,z:h.z,level:h.level,members:[],polygon:deck?.polygon.map(([x,y])=>localPoint(h.face,x,y))});
+    const hybrid=data.hybrids?.[h.id];
+    if(hybrid){
+      sites.get(id).style=hybrid.name;
+      sites.get(id).polygon=data.decks[hybrid.deck][0].map(([x,y])=>localPoint(h.face,x,y));
+    }
     const site=sites.get(id),[u,v]=localPoint(h.face,h.x,h.y);
     site.members.push({h,u,v});
   }
@@ -54,9 +59,9 @@ function poseAt(site,entry,byPlant,twist){
     const issue=fit(size,h);if(issue){if(!best)problem=issue;continue;}
     const du=x-u,dv=y-v,mu=(h.w-size.w)/2,mv=(h.d-size.d)/2;
     if(Math.abs(du)>mu+.005||(size.mount==='floor'&&Math.abs(dv)>mv+.005))continue;
-    const actual=anchor(h,size,twist,du,dv),edge=size.mount==='rail'?Math.max(0,mv)+(size.overhang||0):size.mount==='wall'?size.d/2:dv;
+    const actual=anchor(h,size,twist,du,dv),edge=actual.railV??(size.mount==='rail'?Math.max(0,mv)+(size.overhang||0):size.mount==='wall'?size.d/2:dv);
     const delta=Math.abs(dv-edge);
-    if(!best||delta<best.delta)best={host:h.id,u:du,v:dv,displayY:(v+edge-site.v)/site.d,delta,pose:{...actual,s:size}};
+    if(!best||delta<best.delta)best={host:h.id,u:du,v:dv,displayX:(u+(actual.railU??du)-site.u)/site.w,displayY:(v+edge-site.v)/site.d,delta,pose:{...actual,s:size}};
   }
   return best||{problem};
 }

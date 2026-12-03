@@ -157,7 +157,7 @@ export function checkpoints(change) {
     if (id === current) return;
     current = id;
     for (const a of links) {
-      const step={features:'design',holder:'choose',solve:'evaluate'}[id]||id;
+      const step={hybrid:'design',features:'design',holder:'choose',solve:'evaluate'}[id]||id;
       if (a.hash === '#' + step) a.setAttribute('aria-current','step');
       else a.removeAttribute('aria-current');
     }

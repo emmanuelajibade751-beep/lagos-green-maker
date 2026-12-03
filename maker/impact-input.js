@@ -1,5 +1,5 @@
 import {architecture} from './view.js';
-import {composeFeatures,features} from './tower-features.js';
+import {composeFeatures,featureTypes} from './tower-features.js';
 import {plantName} from './catalogue.js';
 
 const noMass=[];
@@ -47,7 +47,7 @@ export function impactScene(state){
   if(base.beams.length)hardware('Original structural members',{beams:base.beams});
   if(base.guards.length)hardware('Original guardrails',{guards:base.guards});
   if(base.slots?.length&&base.frame)hardware('Original frame assemblies',{slots:base.slots,frame:base.frame});
-  for(const feature of features){
+  for(const feature of featureTypes){
     const subset={};let count=0;
     for(const [bay,parts] of Object.entries(layers)){
       if(parts[feature.slot]===feature.id){subset[bay]={[feature.slot]:feature.id};count++;}

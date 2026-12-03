@@ -4,6 +4,14 @@
 <header class="catalogue-head"><h1>Planting Maker</h1><p>Build a planted tower and test how much sunlight reaches it.</p></header>
 <nav class="workflow" aria-label="Design steps"><a href="#design" aria-current="step"><span>1</span> Tower</a><a href="#choose"><span>2</span> Plants</a><a href="#arrange"><span>3</span> Place</a><a href="#evaluate"><span>4</span> Sunlight</a></nav>
 <section id="design" class="checkpoint" aria-labelledby="designTitle"><h2 class="chapter-title" id="designTitle">Choose a tower</h2><div id="towerCatalogue"></div><div class="modelbar"><div><label for="family">Strategy family</label><select id="family"></select></div><div><label for="tower">Tower design</label><select id="tower"></select></div><div><label>Form</label><div class="switch"><button id="straight" aria-pressed="true">Straight</button><button id="twist" aria-pressed="false">Twisted 45°</button></div></div></div>
+<details id="hybrid" class="hybrid-builder"><summary>Build a hybrid balcony</summary>
+<div class="hybrid-fields"><label>First profile<select id="hybridFirst"></select></label><label>Second profile<select id="hybridSecond"></select></label></div>
+<label>How should they fit together?<select id="hybridLayout"><option value="joined">Join both profiles in one balcony</option><option value="alternate">Alternate the profiles across bays</option></select></label>
+<figure class="hybrid-plan"><canvas id="hybridPlan" role="img"></canvas><figcaption id="hybridCaption"></figcaption></figure>
+<label>Where on this tower?<select id="hybridTarget"><option value="one">One façade bay</option><option value="picked">My highlighted bays</option><option value="ring">Around this floor</option><option value="face">This face of the tower</option></select></label>
+<div class="hybrid-location"><span id="hybridLocation"></span><button type="button" id="hybridPick">Highlight bays on tower</button></div>
+<div class="hybrid-actions"><button type="button" class="primary" id="applyHybrid">Apply hybrid balcony</button><button type="button" id="inspectHybrid" hidden>View on tower</button><button type="button" id="undoHybrid" disabled>Undo feature edit</button></div>
+<p id="hybridStatus" role="status"></p><div id="hybridResolution"></div><small id="hybridSaved"></small></details>
 <div id="towerStage"><dialog open class="tower-window inline-live" id="towerWindow" aria-label="Live tower">
 <div class="tower-heading"><strong>Live tower</strong><span id="towerCount"></span><button id="minTower" aria-label="Minimise tower preview" title="Minimise tower preview">−</button><button id="toggleTower" aria-expanded="false" aria-label="Expand live tower" title="Expand live tower">Expand</button></div>
 <div class="bay-select-tools"><button id="selectBays" aria-pressed="false">Select bays</button><select id="selectionOp" aria-label="Selection operation" hidden><option value="replace">Replace selection</option><option value="add">Add to selection</option><option value="remove">Subtract from selection</option></select><span id="pickedCount">0 bays selected</span><button id="clearBays">Clear</button></div>
@@ -14,7 +22,7 @@
 </div>
 <div class="step-actions"><a class="forward" href="#choose">Choose plants <span aria-hidden="true">→</span></a></div>
 <details id="features" class="extra"><summary>Add tower features</summary><div id="featureShelf" class="part-shelf"></div><h3 id="featureBagTitle">Tower-feature basket</h3>
-<div id="featureItems" class="bag-chips"></div><p id="featureHelp">Add a feature, then choose where it goes.</p>
+<div id="featureItems" class="bag-chips"></div><p id="featureHelp">Add a feature, then choose where it goes.</p><a href="#hybrid" id="hybridFromBasket">Join two balcony profiles in one bay</a>
 <div class="bag-tools"><button id="pickFeatureBays">Select bays on tower</button><button id="undoFeature" disabled>Undo feature edit</button></div>
 <p id="featureStatus" role="status"></p><div id="featureResolution"></div></details>
 <details class="extra"><summary>Tower colour and atlas entry</summary><div class="tower-palette"><label for="towerColour">Tower colour</label><div><input id="towerColour" type="color" value="#ffffff" title="Colour the tower, balconies and frames"><button type="button" id="whiteTower">Reset to white</button></div></div><details><summary>Find an atlas entry</summary><label for="atlasEntry">Source study and case code</label><select id="atlasEntry"></select><button class="plain" id="openEntry">Open this case</button></details></details></section>

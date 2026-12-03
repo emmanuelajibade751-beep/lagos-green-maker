@@ -3,8 +3,8 @@ export const stageNames=['Establishment','Intermediate','Developed'];
 export const groups=['Balcony','Frame','Scaffold','Spine','Court','Roof','Wall'];
 export const metres=n=>Number(n.toFixed(2)).toString();
 export function unpack(row,id){
-  const [kind,face,x,y,z,w,d,h,rail]=row;
-  return {id,kind,face,x,y,z,w,d,h,rail:!!rail,level:Math.floor(z/4)+1};
+  const [kind,face,x,y,z,w,d,h,rail,railProfile]=row;
+  return {id,kind,face,x,y,z,w,d,h,rail:!!rail,railProfile,level:Math.floor(z/4)+1};
 }
 export function warp(x,y,z,twist){
   const a=twist?Math.PI*z/400:0,c=Math.cos(a),s=Math.sin(a);
@@ -65,6 +65,17 @@ export function hostPoint(host,twist,du=0,dv=0){
 export function anchor(h,s,twist,du=0,dv=0){
   const marginU=Math.max(0,(h.w-s.w)/2),marginV=Math.max(0,(h.d-s.d)/2);
   const lateral=Math.max(-marginU,Math.min(marginU,du));
+  if(s.mount==='rail'&&h.railProfile){
+    const edge=h.railProfile;
+    // Follow the outward rail of the chosen half. The short depth step at
+    // the joint connects the halves but cannot seat a holder across the step.
+    const i=edge.findIndex(([u],i)=>i>0&&u>edge[i-1][0]&&lateral<=u);
+    const [x0,y0]=edge[Math.max(0,i-1)],[x1,y1]=edge[i<0?edge.length-1:i];
+    const slope=(y1-y0)/(x1-x0),angle=Math.atan(slope),inset=s.d/2-(s.overhang||0);
+    const u=lateral+Math.sin(angle)*inset,v=y0+(lateral-x0)*slope-Math.cos(angle)*inset;
+    return {hostId:h.id,p:hostPoint(h,twist,u,v),a:h.face*Math.PI/2+(twist?Math.PI*h.z/400:0)-angle,
+      railU:u,railV:v,railAngle:angle};
+  }
   const depth=s.mount==='rail'?marginV+(s.overhang||0):s.mount==='wall'?s.d/2:Math.max(-marginV,Math.min(marginV,dv));
   return {hostId:h.id,p:hostPoint(h,twist,lateral,depth),a:h.face*Math.PI/2+(twist?Math.PI*h.z/400:0)};
 }

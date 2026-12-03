@@ -3,7 +3,8 @@ import {towerCatalogue} from './visual-catalogue.js';
 import {pilotStudio} from './pilot-studio.js';
 import {localPoint,plantingSites,refitRecipe,planPilot} from './pilot-layout.js';
 import {solarImpact} from './sun-impact.js';
-import {composeFeatures,assignFeatures,features,featureBarriers} from './tower-features.js';
+import {composeFeatures,assignFeatures,features,featureTypes,featureBarriers} from './tower-features.js';
+import {hybridBuilder} from './hybrid-builder.js';
 import {featureBasket} from './feature-basket.js';
 import {plantName,plantShelf,towerWindow,checkpoints} from './catalogue.js';
 import {habitatCatalogues} from './habitat-catalogues.js';
@@ -29,7 +30,7 @@ let nativeController=null,inspector=null,solarTimer,undoState,gesture,placedInRe
 let result=null,proposal=null,drawPromise,revision=0,mapValues=null;
 let book={cases:{}};
 let picker,baseGeometry,hostKeys=[],featureUndo,featureViewer,featurePreviewToken=0;
-let towerGallery,pilot,composedData;
+let towerGallery,pilot,composedData,hybrid,featureVersion=0;
 let shelf, mix, dock, goTo, batch=new Set(), basketItems;
 const tab=id=>goTo?.(id);
 try{const prior=JSON.parse(localStorage.getItem(storage));if(prior?.cases)book=prior;}catch{}
@@ -38,7 +39,7 @@ const species=()=>byPlant.get(cfg.plant),selectedHost=()=>hosts[selected];
 const region=()=>val('region'),inside=h=>includesHost(h,region(),selectedHost());
 const asMeters=a=>a.map(metres).join(' × ')+' m';
 const clearance=h=>h.h>=1000?'open above in plan':metres(h.h)+' m nominal headroom';
-const hostName=h=>`${h.kind} · ${faces[h.face]} · ${h.z>=100?'roof':'L'+Math.min(25,h.level)} · ${metres(h.w)} × ${metres(h.d)} m · #${h.id+1}`;
+const hostName=h=>`${composedData?.hybrids?.[h.id]?.name||h.kind} · ${faces[h.face]} · ${h.z>=100?'roof':'L'+Math.min(25,h.level)} · ${metres(h.w)} × ${metres(h.d)} m · #${h.id+1}`;
 const txt=(tag,str)=>{const n=document.createElement(tag);n.textContent=str;return n;};
 const tell=t=>write('status',t);
 const fail=e=>{
@@ -208,6 +209,7 @@ function pads(){
   show('fitKey',!mapValues);show('selectedKey',!mapValues);show('solarKey',!!mapValues);
 }
 function updateHost(){
+  if($('hybrid').open)hybrid?.refresh();
   if(!loaded)return;
   const h=selectedHost(),p=species(),s=spec(p,cfg);
   write('hostInfo',h?hostName(h)+' · '+clearance(h):'Select a surface on the tower.');
@@ -245,7 +247,7 @@ function syncTowerMenus(id){
 }
 async function loadTower(id,twist=twisted,copyForm=true){
   mix?.clear();
-  pilot?.endBrush();$('featureResolution').replaceChildren();
+  pilot?.endBrush();$('featureResolution').replaceChildren();$('hybridResolution').replaceChildren();
   const carry=copyForm&&tower?.id===id&&twisted!==twist?items.map(it=>({...it,supportKey:hostKeys[it.host],config:{...it.config}})):[];
   const token=++request;batch=new Set();stopPlay();loaded=false;stale(false);undoState=null;gesture=null;placedInRegion=false;draft=null;editing=null;manual=false;selected=null;
   tell('Loading tower geometry…');view.canvas.style.opacity='.45';view.version=++frame;
@@ -269,7 +271,7 @@ async function loadTower(id,twist=twisted,copyForm=true){
   write('solarResult','');refreshFit();await draw();if(token!==request)return;save();tell('Drag to orbit · Scroll to zoom · Click a surface to inspect');queueSun();
 }
 let barriers=[];
-function setFeatures(next){
+function setFeatures(next,statusId='featureStatus'){
   const edit=composeFeatures(baseGeometry,next),index=new Map(edit.keys.map((key,i)=>[key,i]));
   const prior=book.features?.[snapshotKey()]||{};
   const nextHosts=edit.data.hosts.map(unpack),picked=new Set(picker.values());
@@ -278,19 +280,19 @@ function setFeatures(next){
   for(const [i,it] of placed.entries()){
     const h=nextHosts[it.host],key=hostKeys[items[i].host],part=/^feature-(.+)-(deck|support)$/.exec(key);
     if(part&&prior[part[1]]?.[part[2]]!==next[part[1]]?.[part[2]]){
-      write('featureStatus','This style already holds plants. Move them before replacing or removing it.');return false;
+      write(statusId,'This style already holds plants. Move them before replacing or removing it.');return false;
     }
     if(!h||(hostKeys[items[i].host].startsWith('feature-')&&fit(spec(byPlant.get(it.config.plant),it.config),h))){
-      write('featureStatus','Move planting off the affected support before changing it.');return false;
+      write(statusId,'Move planting off the affected support before changing it.');return false;
     }
   }
   for(const it of placed){
     const s=spec(byPlant.get(it.config.plant),it.config),pose={...anchor(nextHosts[it.host],s,twisted,it.u,it.v),s};
     if(newBarriers.some(b=>collides(b,pose))){
-      write('featureStatus','This feature intersects existing planting. Move the affected plants or choose a different bay.');return false;
+      write(statusId,'This feature intersects existing planting. Move the affected plants or choose a different bay.');return false;
     }
   }
-  barriers=nextBarriers;
+  barriers=nextBarriers;featureVersion++;
   stopPlay();stale(false);draft=null;editing=null;undoState=null;gesture=null;placedInRegion=false;batch.clear();
   selected=index.get(hostKeys[selected])??0;hosts=nextHosts;items=placed;hostKeys=edit.keys;composedData=edit.data;
   for(const h of hosts)h.picked=picked.has(bayId(h));
@@ -298,14 +300,14 @@ function setFeatures(next){
   view.load(edit.data,hosts,twisted);syncInputs();refreshFit();draw();save();queueSun();return true;
 }
 function applyFeature(id){applyStyles([id]);}
-function applyStyles(ids,remove=false){
+function applyStyles(ids,remove=false,custom){
   if(!loaded)return;
-  const cells=picker.values().sort((a,b)=>a-b),prior=book.features?.[snapshotKey()]||{},caseKey=snapshotKey();
-  const box=$('featureResolution');box.replaceChildren();
-  if(!cells.length){write('featureStatus','Highlight the target bays first.');dock.expand();picker.enable(true);return;}
+  const cells=(custom?.cells||picker.values()).slice().sort((a,b)=>a-b),prior=book.features?.[snapshotKey()]||{},caseKey=snapshotKey();
+  const statusId=custom?'hybridStatus':'featureStatus',box=$(custom?'hybridResolution':'featureResolution');box.replaceChildren();
+  if(!cells.length){write(statusId,'Highlight the target bays first.');dock.expand();picker.enable(true);return;}
   const desired=structuredClone(prior),free=structuredClone(prior),conflicts=new Set();
   for(const slot of ['deck','support']){
-    const styles=ids.filter(id=>features.find(f=>f.id===id)?.slot===slot);if(!styles.length)continue;
+    const styles=ids.filter(id=>featureTypes.find(f=>f.id===id)?.slot===slot);if(!styles.length)continue;
     cells.forEach((bay,i)=>{
       const id=styles[i%styles.length],old=prior[bay]?.[slot];
       if(remove){
@@ -319,23 +321,50 @@ function applyStyles(ids,remove=false){
   }
   function apply(next){
     if(caseKey!==snapshotKey()||JSON.stringify(prior)!==JSON.stringify(book.features?.[caseKey]||{})){
-      box.replaceChildren();write('featureStatus','The tower changed. Select the styles again.');return;
+      box.replaceChildren();write(statusId,'The tower changed. Select the styles again.');return;
     }
-    if(JSON.stringify(prior)===JSON.stringify(next)){box.replaceChildren();write('featureStatus','No changes on the selected bays.');return;}
-    if(setFeatures(next)){
+    if(JSON.stringify(prior)===JSON.stringify(next)){box.replaceChildren();write(statusId,'No changes on the selected bays.');return;}
+    if(setFeatures(next,statusId)){
       featureUndo=prior;$('undoFeature').disabled=false;box.replaceChildren();
-      write('featureStatus',(remove?'Removed':'Applied')+' features on '+cells.filter(b=>JSON.stringify(prior[b])!==JSON.stringify(next[b])).length+' bays.');
+      const changed=cells.filter(b=>JSON.stringify(prior[b])!==JSON.stringify(next[b]));
+      hybrid?.refresh();write(statusId,(remove?'Removed':'Applied')+' features on '+changed.length+' bays.');
+      custom?.done(changed);
     }
   }
   if(!conflicts.size){apply(free);return;}
-  write('featureStatus',conflicts.size+' selected bays already have a different style in the same position.');
+  write(statusId,conflicts.size+' selected bays already have a different style in the same position.');
   for(const [label,fn] of [['Show conflicting bays',()=>{picker.restore([...conflicts]);dock.expand();picker.enable(true);}],
       ['Keep existing styles and apply elsewhere',()=>apply(free)],['Replace conflicting styles',()=>apply(desired)]]){
     const button=txt('button',label);button.onclick=fn;box.append(button);
   }
 }
-function undoFeatures(){
-  if(featureUndo&&setFeatures(featureUndo)){featureUndo=null;$('undoFeature').disabled=true;write('featureStatus','Previous tower features restored.');}
+function undoFeatures(statusId='featureStatus'){
+  if(!featureUndo||!setFeatures(featureUndo,statusId))return false;
+  featureUndo=null;$('undoFeature').disabled=true;hybrid?.refresh();write(statusId,'Previous tower features restored.');return true;
+}
+function hybridState(){
+  const ready=!!(loaded&&tower&&selectedHost()),layers=ready?(book.features?.[snapshotKey()]||{}):{};
+  const scope=val('hybridTarget'),picked=picker?.values()||[];
+  const eligible=id=>{
+    const col=id%8,face=Math.floor(id/200),floor=Math.floor(id%200/8);
+    const [x,y]=[[col,0],[7,col],[7-col,7],[0,7-col]][face];
+    return !view.removedVoxels?.has([x,y,floor].join(','));
+  };
+  let anchor=ready?bayId(selectedHost()):99;
+  if(ready&&!eligible(anchor)){
+    const alternatives=Array.from({length:800},(_,id)=>id).filter(eligible);
+    const score=id=>Math.abs(id%8-anchor%8)+2*Math.abs(Math.floor(id%200/8)-Math.floor(anchor%200/8))+(Math.floor(id/200)===Math.floor(anchor/200)?0:55);
+    anchor=alternatives.sort((a,b)=>score(a)-score(b))[0]??anchor;
+  }
+  let cells=[];
+  if(ready){
+    if(scope==='one')cells=eligible(anchor)?[anchor]:[];
+    else if(scope==='picked')cells=picked.filter(eligible);
+    else cells=Array.from({length:800},(_,id)=>id).filter(id=>eligible(id)&&(scope==='ring'?
+      Math.floor(id%200/8)===Math.floor(anchor%200/8):Math.floor(id/200)===Math.floor(anchor/200)));
+  }
+  const joinedKeys=Object.entries(layers).filter(([,p])=>p.deck?.startsWith('hybrid-')).map(([bay])=>'feature-'+bay+'-deck');
+  return {ready,key:ready?snapshotKey():'',canUndo:!!featureUndo,anchor,cells,keys:hostKeys,joinedKeys,version:featureVersion};
 }
 function provisionOptions(site,plant,recipe){
   if(!loaded)return [];
@@ -603,7 +632,13 @@ function bind(){
     }
     write('featureStatus',ids.size+' façade bays selected.');
   });
-  featureBasket({pick:()=>{dock.expand();picker.enable(true);},preview:id=>previewFeature(id).catch(fail),apply:applyFeature,combine:ids=>applyStyles(ids),remove:id=>applyStyles([id],true),undo:undoFeatures});
+  hybrid=hybridBuilder({read:hybridState,pick:()=>{dock.expand();picker.enable(true);},
+    apply:(ids,cells,done)=>applyStyles(ids,false,{cells,done}),undo:()=>undoFeatures('hybridStatus'),
+    inspect:key=>{const id=hostKeys.indexOf(key);if(!hosts[id])return;manual=false;selectSurface(id);dock.expand();view.resize();view.focus(hosts[id]);
+      const camera=view.camera;camera.zoom=Math.min(14,(camera.right-camera.left)/10,(camera.top-camera.bottom)/10);
+      camera.updateProjectionMatrix();view.controls.update();view.refreshDetail();view.draw();}});
+  $('hybridFromBasket').onclick=()=>tab('hybrid');
+  featureBasket({pick:()=>{dock.expand();picker.enable(true);},preview:id=>previewFeature(id).catch(fail),apply:applyFeature,combine:ids=>applyStyles(ids),remove:id=>applyStyles([id],true),undo:()=>undoFeatures()});
   $('closeFeature').onclick=()=>$('featureDialog').close();
   $('inspect').onclick=selectMatching;
   $('openEntry').onclick=()=>loadTower(numeric('atlasEntry')).catch(fail);
@@ -731,7 +766,7 @@ async function init(){
   document.addEventListener('maker-catalogue-change',()=>pilot.sync());
   pilot.sync();
   const openLinkedView=()=>{
-    const section=location.hash.slice(1);if(['design','choose','holder','features','arrange','evaluate','solve'].includes(section)){tab(section);return;}
+    const section=location.hash.slice(1);if(['design','choose','holder','features','hybrid','arrange','evaluate','solve'].includes(section)){tab(section);return;}
     const id=new URLSearchParams(location.hash.slice(1)).get('plant');
     if(id&&byPlant.has(id)){
       mix.include(id);

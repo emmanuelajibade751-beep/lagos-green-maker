@@ -55,7 +55,14 @@ export function towerCatalogue(cases, choose) {
   heading.id = 'designCatalogueHeading';
   const header = node('div', 'design-catalogue-heading');
   const close = button('Close', () => dialog.close());
-  header.append(heading, close);
+  const buildHybrid=button('Build a hybrid balcony',()=>{
+    dialog.close();
+    if(location.hash!=='#hybrid')location.hash='hybrid';
+    const panel=document.getElementById('hybrid');panel.open=true;
+    panel.scrollIntoView({block:'start'});panel.querySelector('summary').focus({preventScroll:true});
+  });
+  const actions=node('div','catalogue-heading-actions');actions.append(buildHybrid,close);
+  header.append(heading,actions);
   const filters = node('div', 'design-catalogue-filters');
   const search = node('input');
   search.type = 'search';
@@ -150,7 +157,7 @@ export function towerCatalogue(cases, choose) {
     gallery.replaceChildren(...matches.slice(start,start+pageSize).map(item=>card(item,browseTwist)));
     results.textContent = matches.length
       ? 'Showing ' + (start+1) + '–' + Math.min(matches.length,start+pageSize) + ' of ' + matches.length + ' designs'
-      : 'No matching towers. Change the search or strategy family.';
+      : words.some(w=>'hybrid'.includes(w))?'Use “Build a hybrid balcony” above to combine profiles on your current tower.':'No matching towers. Change the search or strategy family.';
     pager.update(page,pages);
     scroller.scrollTop = 0;
   }
