@@ -1,3 +1,5 @@
+import {cataloguePager} from './visual-catalogue.js';
+
 const el = id => document.getElementById(id);
 const label = group => group.replaceAll('_', ' ').replace(/^./, ch => ch.toUpperCase());
 const featured = ['LAG-983', 'LAG-787', 'LAG-294', 'LAG-283'];
@@ -10,49 +12,78 @@ export function plantShelf(plants, choose, initialId) {
   const ordered = [...front.map(id => byId.get(id)).filter(Boolean), ...plants.filter(p => !front.includes(p.id))];
   const groups = [...new Set(plants.map(p => p.category))].sort();
   for (const group of groups) el('plantGroup').add(new Option(label(group), group));
-  let limit = 4, selected, members;
+  let page = 0, selected = initialId, members, basketIds = new Set(), toggleBasket;
+  const pageSize = 8;
+  const shelf = el('shelf'), footer = el('shelfCount').parentElement;
+  const movePage = number => {
+    page = number;
+    render();
+    footer.scrollIntoView({block:'nearest'});
+  };
+  const pager = cataloguePager('plants', movePage);
+  const bottomPager = cataloguePager('plants', movePage);
+  el('morePlants').hidden = true;
+  footer.append(pager.bar);
+  shelf.before(el('plantBag'),footer);
+  shelf.after(bottomPager.bar);
+  function showSelection(card, p) {
+    const included = basketIds.has(p.id);
+    card.setAttribute('aria-pressed',String(included));
+    card.setAttribute('aria-label',(included?'Remove ':'Add ') + plantName(p) + (included?' from basket':' to basket'));
+    card.querySelector('.plant-card-toggle').textContent = included ? '✓ In basket' : '+ Add to basket';
+  }
   function render() {
     const term = el('search').value.trim().toLowerCase();
     const group = el('plantGroup').value;
     const found = ordered.filter(p => (!members || members.has(p.id)) && (!group || p.category === group)
       && [p.name, p.latin, p.id].some(s => s.toLowerCase().includes(term)));
-    const cards = found.slice(0, limit).map(p => {
+    const pages = Math.ceil(found.length/pageSize);
+    page = Math.max(0,Math.min(page,pages-1));
+    const start = page * pageSize;
+    const cards = found.slice(start,start+pageSize).map(p => {
       const card = document.createElement('button');
       card.type = 'button';
-      card.dataset.plant = p.id;
-      card.setAttribute('aria-pressed', String(p.id === selected));
-      const image = document.createElement('span');
-      image.className = 'specimen';
-      image.style.backgroundImage = 'url(plant-review/images/' + p.id + '.webp)';
+      card.className = 'plant-choice';
+      card.dataset.addPlant = p.id;
+      const image = document.createElement('img');
+      image.className = 'plant-choice-image';
+      image.alt = '';
+      image.width = 360; image.height = 300;
+      image.decoding = 'async'; image.loading = 'lazy';
+      image.src = 'data/plant-cards/' + p.id + '.webp';
       const name = document.createElement('strong');
       name.textContent = plantName(p);
       const latin = document.createElement('i');
       latin.textContent = p.name === 'Common name not recorded' ? label(p.category) : p.latin;
-      card.append(image, name, latin);
-      card.onclick = () => choose(p.id);
-      const wrap=document.createElement('div'),add=document.createElement('button');
-      const included=basketIds.has(p.id);wrap.className='plant-product';
-      add.className='bag-action';add.dataset.addPlant=p.id;
-      add.setAttribute('aria-pressed',String(included));
-      add.textContent=included?'✓ In basket':'+ Add to basket';
-      add.ariaLabel=(included?'Remove ':'Add ')+plantName(p)+(included?' from basket':' to basket');
-      add.onclick=()=>{toggleBasket?.(p.id);};
-      wrap.append(card,add);return wrap;
+      const state = document.createElement('span');
+      state.className = 'plant-card-toggle';
+      card.append(image, name, latin, state);
+      showSelection(card,p);
+      card.onclick = () => toggleBasket?.(p.id);
+      const wrap = document.createElement('div'), details = document.createElement('button');
+      wrap.className = 'plant-product';
+      details.type = 'button';
+      details.className = 'plant-details';
+      details.dataset.plant = p.id;
+      details.setAttribute('aria-pressed',String(selected===p.id));
+      details.setAttribute('aria-label','View ' + plantName(p) + ' and its holder');
+      details.textContent = 'Plant & holder details';
+      details.onclick = () => {
+        choose(p.id);
+        el('plantName').closest('.plant-info').scrollIntoView({block:'center'});
+        el('placeChosen').focus({preventScroll:true});
+      };
+      wrap.append(card,details); return wrap;
     });
-    el('shelf').replaceChildren(...cards);
-    el('shelfCount').textContent = found.length ? cards.length + ' of ' + found.length + ' species' : 'No plants match. Try another name or plant group.';
-    el('morePlants').hidden = cards.length >= found.length;
+    shelf.replaceChildren(...cards);
+    el('shelfCount').textContent = found.length
+      ? 'Showing ' + (start+1) + '–' + (start+cards.length) + ' of ' + found.length + ' species'
+      : 'No plants match. Try another name or plant group.';
+    pager.update(page,pages); bottomPager.update(page,pages);
   }
-  function filter() { limit = 8; render(); }
+  function filter() { page = 0; render(); }
   el('search').oninput = filter;
   el('plantGroup').onchange = filter;
-  el('morePlants').onclick = () => {
-    const previous = el('shelf').children.length;
-    limit += 8;
-    render();
-    el('shelf').children[previous]?.firstElementChild.focus({preventScroll:true});
-  };
-  let basketIds=new Set(),toggleBasket;
   render();
   function select(id) {
     selected = id;
@@ -60,9 +91,12 @@ export function plantShelf(plants, choose, initialId) {
   }
   function useCatalogue(ids) {
     members = ids ? new Set(ids) : null;
-    el('search').value = ''; el('plantGroup').value = ''; limit = 4; render();
+    el('search').value = ''; el('plantGroup').value = ''; page = 0; render();
   }
-  function basket(ids,toggle){basketIds=new Set(ids);toggleBasket=toggle;render();}
+  function basket(ids,toggle){
+    basketIds=new Set(ids);toggleBasket=toggle;
+    for (const card of shelf.querySelectorAll('[data-add-plant]')) showSelection(card,byId.get(card.dataset.addPlant));
+  }
   return {select,useCatalogue,basket};
 }
 

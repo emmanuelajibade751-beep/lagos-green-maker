@@ -48,6 +48,7 @@ export function habitatCatalogues(data,plants,shelf,choose,read,apply,undo){
       el('applyMix').textContent=c===bag?'Apply plant basket':'Apply catalogue';
     }
     refresh();try{localStorage.setItem(preference,select.value);}catch{}
+    document.dispatchEvent(new Event('maker-catalogue-change'));
   }
   function run(){
     const c=records.get(select.value),scope=el('mixScope').value;
@@ -100,6 +101,7 @@ export function habitatCatalogues(data,plants,shelf,choose,read,apply,undo){
       el('solveSpecies').dispatchEvent(new Event('input'));
     }
     paintBag();
+    document.dispatchEvent(new Event('maker-catalogue-change'));
   }
   function paintBag(){
     shelf.basket(bag.members,toggleBag);el('plantBagTitle').textContent='Plant basket · '+bag.members.length;

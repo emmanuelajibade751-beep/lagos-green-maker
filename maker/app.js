@@ -1,5 +1,9 @@
 import {baySelection,bayId} from './bay-selection.js';
-import {composeFeatures,assignFeatures,features} from './tower-features.js';
+import {towerCatalogue} from './visual-catalogue.js';
+import {pilotStudio} from './pilot-studio.js';
+import {localPoint,plantingSites,refitRecipe,planPilot} from './pilot-layout.js';
+import {solarImpact} from './sun-impact.js';
+import {composeFeatures,assignFeatures,features,featureBarriers} from './tower-features.js';
 import {featureBasket} from './feature-basket.js';
 import {plantName,plantShelf,towerWindow,checkpoints} from './catalogue.js';
 import {habitatCatalogues} from './habitat-catalogues.js';
@@ -25,6 +29,7 @@ let nativeController=null,inspector=null,solarTimer,undoState,gesture,placedInRe
 let result=null,proposal=null,drawPromise,revision=0,mapValues=null;
 let book={cases:{}};
 let picker,baseGeometry,hostKeys=[],featureUndo,featureViewer,featurePreviewToken=0;
+let towerGallery,pilot,composedData;
 let shelf, mix, dock, goTo, batch=new Set(), basketItems;
 const tab=id=>goTo?.(id);
 try{const prior=JSON.parse(localStorage.getItem(storage));if(prior?.cases)book=prior;}catch{}
@@ -58,6 +63,7 @@ function queueSun(){
   solarTimer=setTimeout(()=>evaluate().catch(fail),450);
 }
 function stale(live=true){
+  solarImpact.clear();
   clearTimeout(solarTimer);stopJob();revision++;proposal=null;
   if(mapValues){mapValues=null;view.clearSolar();pads();}show('exportSolar',false);
   show('comparison',false);write('optText','');
@@ -227,7 +233,7 @@ function updateHost(){
   $('geometryReadout').replaceChildren(txt('p',`${scoped.length} placed assemblies or containers · ${fixes} pinned · ${new Set(scoped.map(it=>it.config.plant)).size} species.`),
     txt('p',custom.length?`${Math.round(litres)} L gross external container envelope across ${custom.length} custom holders. Usable growing volume depends on wall thickness and drainage.`:'Reference assemblies retain their authored holders.'),
     txt('p',h?`Selected support · ${asMeters([h.w,h.d])}, ${clearance(h)}. Nominal spare width beside one selected assembly · ${metres(Math.max(0,h.w-s.w))} m.`:''));
-  updateBasket();mix?.refresh();write('apply',editing?'Update this placement':placedInRegion?'Update arrangement':'Place on tower');
+  updateBasket();mix?.refresh();pilot?.sync();write('apply',editing?'Update this placement':placedInRegion?'Update arrangement':'Place on tower');
   $('cancelDraft').disabled=!undoState;
   $('focus').disabled=!h;$('apply').disabled=!h||draft?.valid===false;$('place').disabled=!h;
 }
@@ -239,6 +245,7 @@ function syncTowerMenus(id){
 }
 async function loadTower(id,twist=twisted,copyForm=true){
   mix?.clear();
+  pilot?.endBrush();$('featureResolution').replaceChildren();
   const carry=copyForm&&tower?.id===id&&twisted!==twist?items.map(it=>({...it,supportKey:hostKeys[it.host],config:{...it.config}})):[];
   const token=++request;batch=new Set();stopPlay();loaded=false;stale(false);undoState=null;gesture=null;placedInRegion=false;draft=null;editing=null;manual=false;selected=null;
   tell('Loading tower geometry…');view.canvas.style.opacity='.45';view.version=++frame;
@@ -247,8 +254,8 @@ async function loadTower(id,twist=twisted,copyForm=true){
   const received=await res.json();if(token!==request)return;baseGeometry=received;
   const caseKey=id+(twist?'-T':'-S');
   const {data,keys}=composeFeatures(baseGeometry,book.features?.[caseKey]||{});
-  hostKeys=keys;featureUndo=null;$('undoFeature').disabled=true;write('featureStatus','');
-  tower=c;twisted=twist;hosts=data.hosts.map(unpack);items=(book.cases[snapshotKey()]||carry.map(it=>({...it,host:keys.indexOf(it.supportKey)}))).filter(it=>hosts[it.host]&&byPlant.has(it.config?.plant));
+  composedData=data;barriers=featureBarriers(data,twist);hostKeys=keys;featureUndo=null;$('undoFeature').disabled=true;write('featureStatus','');
+  tower=c;twisted=twist;towerGallery?.select(id,twist);hosts=data.hosts.map(unpack);items=(book.cases[snapshotKey()]||carry.map(it=>({...it,host:keys.indexOf(it.supportKey)}))).filter(it=>hosts[it.host]&&byPlant.has(it.config?.plant));
   const saved=book.controls?.[snapshotKey()];
   if(saved?.config?.plant===cfg.plant){cfg={...saved.config};$('region').value=saved.region;$('seed').value=saved.seed;$('quantity').value=saved.quantity;updateProfile();}
   batch=new Set((saved?.config?.plant===cfg.plant?saved.batch:null)||[]);placedInRegion=batch.size>0;
@@ -261,35 +268,130 @@ async function loadTower(id,twist=twisted,copyForm=true){
   $('straight').setAttribute('aria-pressed',String(!twisted));$('twist').setAttribute('aria-pressed',String(twisted));
   write('solarResult','');refreshFit();await draw();if(token!==request)return;save();tell('Drag to orbit · Scroll to zoom · Click a surface to inspect');queueSun();
 }
+let barriers=[];
 function setFeatures(next){
   const edit=composeFeatures(baseGeometry,next),index=new Map(edit.keys.map((key,i)=>[key,i]));
+  const prior=book.features?.[snapshotKey()]||{};
   const nextHosts=edit.data.hosts.map(unpack),picked=new Set(picker.values());
+  const nextBarriers=featureBarriers(edit.data,twisted),newBarriers=nextBarriers.filter(b=>prior[b.bay]?.[b.slot]!==b.id);
   const placed=items.map(it=>({...it,host:index.get(hostKeys[it.host])}));
   for(const [i,it] of placed.entries()){
-    const h=nextHosts[it.host];
+    const h=nextHosts[it.host],key=hostKeys[items[i].host],part=/^feature-(.+)-(deck|support)$/.exec(key);
+    if(part&&prior[part[1]]?.[part[2]]!==next[part[1]]?.[part[2]]){
+      write('featureStatus','This style already holds plants. Move them before replacing or removing it.');return false;
+    }
     if(!h||(hostKeys[items[i].host].startsWith('feature-')&&fit(spec(byPlant.get(it.config.plant),it.config),h))){
       write('featureStatus','Move planting off the affected support before changing it.');return false;
     }
   }
+  for(const it of placed){
+    const s=spec(byPlant.get(it.config.plant),it.config),pose={...anchor(nextHosts[it.host],s,twisted,it.u,it.v),s};
+    if(newBarriers.some(b=>collides(b,pose))){
+      write('featureStatus','This feature intersects existing planting. Move the affected plants or choose a different bay.');return false;
+    }
+  }
+  barriers=nextBarriers;
   stopPlay();stale(false);draft=null;editing=null;undoState=null;gesture=null;placedInRegion=false;batch.clear();
-  selected=index.get(hostKeys[selected])??0;hosts=nextHosts;items=placed;hostKeys=edit.keys;
+  selected=index.get(hostKeys[selected])??0;hosts=nextHosts;items=placed;hostKeys=edit.keys;composedData=edit.data;
   for(const h of hosts)h.picked=picked.has(bayId(h));
   (book.features??={})[snapshotKey()]=next;
   view.load(edit.data,hosts,twisted);syncInputs();refreshFit();draw();save();queueSun();return true;
 }
-function applyFeature(id){
+function applyFeature(id){applyStyles([id]);}
+function applyStyles(ids,remove=false){
   if(!loaded)return;
-  const cells=picker.values(),prior=book.features?.[snapshotKey()]||{};
-  if(!cells.length){write('featureStatus','Select one or more bays on the tower first.');dock.expand();picker.enable(true);return;}
-  const next=assignFeatures(prior,[id],cells);
-  if(JSON.stringify(prior)===JSON.stringify(next)){write('featureStatus','That feature is already on these bays.');return;}
-  if(setFeatures(next)){
-    featureUndo=prior;$('undoFeature').disabled=false;
-    write('featureStatus',features.find(f=>f.id===id).name+' applied to '+cells.length+' bays.');
+  const cells=picker.values().sort((a,b)=>a-b),prior=book.features?.[snapshotKey()]||{},caseKey=snapshotKey();
+  const box=$('featureResolution');box.replaceChildren();
+  if(!cells.length){write('featureStatus','Highlight the target bays first.');dock.expand();picker.enable(true);return;}
+  const desired=structuredClone(prior),free=structuredClone(prior),conflicts=new Set();
+  for(const slot of ['deck','support']){
+    const styles=ids.filter(id=>features.find(f=>f.id===id)?.slot===slot);if(!styles.length)continue;
+    cells.forEach((bay,i)=>{
+      const id=styles[i%styles.length],old=prior[bay]?.[slot];
+      if(remove){
+        if(old!==id)return;
+        for(const target of [free,desired]){delete target[bay][slot];if(!Object.keys(target[bay]).length)delete target[bay];}
+      }else{
+        (desired[bay]??={})[slot]=id;
+        if(old&&old!==id)conflicts.add(bay);else (free[bay]??={})[slot]=id;
+      }
+    });
+  }
+  function apply(next){
+    if(caseKey!==snapshotKey()||JSON.stringify(prior)!==JSON.stringify(book.features?.[caseKey]||{})){
+      box.replaceChildren();write('featureStatus','The tower changed. Select the styles again.');return;
+    }
+    if(JSON.stringify(prior)===JSON.stringify(next)){box.replaceChildren();write('featureStatus','No changes on the selected bays.');return;}
+    if(setFeatures(next)){
+      featureUndo=prior;$('undoFeature').disabled=false;box.replaceChildren();
+      write('featureStatus',(remove?'Removed':'Applied')+' features on '+cells.filter(b=>JSON.stringify(prior[b])!==JSON.stringify(next[b])).length+' bays.');
+    }
+  }
+  if(!conflicts.size){apply(free);return;}
+  write('featureStatus',conflicts.size+' selected bays already have a different style in the same position.');
+  for(const [label,fn] of [['Show conflicting bays',()=>{picker.restore([...conflicts]);dock.expand();picker.enable(true);}],
+      ['Keep existing styles and apply elsewhere',()=>apply(free)],['Replace conflicting styles',()=>apply(desired)]]){
+    const button=txt('button',label);button.onclick=fn;box.append(button);
   }
 }
 function undoFeatures(){
   if(featureUndo&&setFeatures(featureUndo)){featureUndo=null;$('undoFeature').disabled=true;write('featureStatus','Previous tower features restored.');}
+}
+function provisionOptions(site,plant,recipe){
+  if(!loaded)return [];
+  const member=site.members[Math.floor(site.members.length/2)].h,sourceKey=hostKeys[member.id];
+  const interior=['Court','Roof'].includes(member.kind);
+  if(interior&&items.some(it=>it.host===member.id))return [];
+  const cell=interior?'host-'+member.id:bayId(member);
+  if(!interior){
+    const col=cell%8,face=Math.floor(cell/200),floor=Math.floor(cell%200/8);
+    const [x,y]=[[col,0],[7,col],[7-col,7],[0,7-col]][face];
+    if(member.z>=100||view.removedVoxels?.has([x,y,floor].join(',')))return [];
+  }
+  const prior=book.features?.[snapshotKey()]||{},options=[];
+  for(const f of features){
+    if(prior[cell]?.[f.slot])continue;
+    const depth={straight:2.4,zigzag:3,spline:3,frame:1.14,spine:.94,scaffold:3.8}[f.id];
+    if(interior&&(member.w<4||member.d<depth||member.h<(f.slot==='deck'?1.3:4.2)))continue;
+    const next=assignFeatures(prior,[f.id],[cell]),candidate=composeFeatures(baseGeometry,next);
+    const key='feature-'+cell+'-'+f.slot,index=candidate.keys.indexOf(key);
+    if(index<0)continue;
+    const h=unpack(candidate.data.hosts[index],index);
+    const current=recipe.find(e=>e.config.plant===plant.id)?.config;
+    // Keep the holder selected by the designer. A different holder is an explicit choice.
+    if(!current||fit(spec(plant,current),h))continue;
+    const nextHosts=candidate.data.hosts.map(unpack),target=plantingSites(candidate.data,nextHosts,candidate.keys,tower).find(s=>s.id===key);
+    if(!target)continue;
+    const updated=refitRecipe(target,recipe,byPlant,twisted),byKey=new Map(candidate.keys.map((k,i)=>[k,i]));
+    const moved=items.map(it=>({...it,host:byKey.get(hostKeys[it.host])}));
+    const obstacles=featureBarriers(candidate.data,twisted);
+    if(moved.some(it=>{
+      const s=spec(byPlant.get(it.config.plant),it.config),pose={...anchor(nextHosts[it.host],s,twisted,it.u,it.v),s};
+      return obstacles.some(b=>b.bay===String(cell)&&b.id===f.id&&collides(b,pose));
+    }))continue;
+    if(!planPilot([target],updated,{byPlant,hosts:nextHosts,twist:twisted,items:moved,barriers:obstacles}).complete)continue;
+    options.push({name:f.name,id:f.id,key,cell,sourceKey,prior,recipe:updated,caseKey:snapshotKey(),
+      dimensions:metres(h.w)+' × '+metres(h.d)+' m · '+metres(h.h)+' m clear',
+      image:'data/tower-cards/feature-'+f.id+'.webp'});
+  }
+  return options;
+}
+async function previewProvision(option){
+  if(!loaded||snapshotKey()!==option.caseKey)return;
+  const prior=book.features?.[snapshotKey()]||{},c=composeFeatures(baseGeometry,assignFeatures(prior,[option.id],[option.cell]));
+  const previewHosts=c.data.hosts.map(unpack),id=c.keys.indexOf(option.key);
+  write('featurePreviewName',option.name+' on '+tower.name);write('featurePreviewCaption','Proposed support on your current tower · drag to orbit');
+  if(!$('featureDialog').open)$('featureDialog').showModal();
+  featureViewer??=new TowerView($('featureCanvas'),()=>{});
+  featureViewer.setTowerColour(val('towerColour'));featureViewer.load(c.data,previewHosts,twisted);featureViewer.resize();featureViewer.focus(previewHosts[id]);
+  const remap=new Map(c.keys.map((k,i)=>[k,i]));
+  await featureViewer.placements(items.map(it=>({...it,host:remap.get(hostKeys[it.host])})),byPlant,++featurePreviewToken).catch(fail);
+}
+function applyProvision(option){
+  const prior=book.features?.[snapshotKey()]||{},part=features.find(f=>f.id===option.id);
+  if(!loaded||snapshotKey()!==option.caseKey||prior[option.cell]?.[part.slot])return null;
+  if(!setFeatures(assignFeatures(prior,[option.id],[option.cell])))return null;
+  featureUndo=prior;$('undoFeature').disabled=false;return option.key;
 }
 async function previewFeature(id){
   const token=++featurePreviewToken;
@@ -298,11 +400,11 @@ async function previewFeature(id){
   const picked=picker.values();
   const layers=assignFeatures({},[id],picked.length?picked:Array.from({length:800},(_,i)=>i));
   const {data}=composeFeatures(bare,layers);
-  write('featurePreviewName',features.find(f=>f.id===id).name);
+  write('featurePreviewName',features.find(f=>f.id===id).name);write('featurePreviewCaption','Feature on a bare tower · drag to orbit');
   if(!$('featureDialog').open)$('featureDialog').showModal();
   featureViewer??=new TowerView($('featureCanvas'),()=>{});
   featureViewer.setTowerColour(val('towerColour'));featureViewer.load(data,data.hosts.map(unpack),twisted);
-  featureViewer.home();featureViewer.resize();
+  featureViewer.home();featureViewer.resize();await featureViewer.placements([],byPlant,token);
 }
 function draw(){
   if(!loaded)return Promise.resolve();
@@ -318,7 +420,7 @@ function catalogueState(name,scope){
     towerName:tower?tower.code+' · '+(twisted?'45° twist':'Straight'):'',bayName:selectedHost()?hostName(selectedHost()):''};
   if(!name||!state.ready)return state;
   const fixed=items.filter(it=>it.catalogue!==name||it.pinned||!includesHost(hosts[it.host],scope,selectedHost()));
-  return {...state,hosts,twisted,fixed,poses:fixed.map(configPose)};
+  return {...state,hosts,twisted,fixed,poses:fixed.map(configPose).concat(barriers)};
 }
 function applyCatalogue(next){
   const before=snapshot();
@@ -333,7 +435,7 @@ function splitRegion(source=items,scope=region()){
 }
 function prepareLayout(fixed,config=cfg,scope=region()){
   const s=spec(species(),config);
-  return {hosts,twisted,slots:slotsFor(hosts,s,scope,selectedHost()),poses:fixed.map(configPose),s};
+  return {hosts,twisted,slots:slotsFor(hosts,s,scope,selectedHost()),poses:fixed.map(configPose).concat(barriers),s};
 }
 function snapshot(){
   const controls=book.controls?.[snapshotKey()];
@@ -345,7 +447,7 @@ function preview(commit=placedInRegion||!!editing){
   stale();const before=gesture||snapshot(),current=items.find(it=>it.id===editing);
   if(current){
     const changed={...current,config:{...cfg}},s=spec(species(),cfg),error=fit(s,hosts[current.host]);
-    const overlap=items.some(it=>it.id!==current.id&&collides(configPose(it),configPose(changed)));
+    const overlap=barriers.some(b=>collides(b,configPose(changed)))||items.some(it=>it.id!==current.id&&collides(configPose(it),configPose(changed)));
     const valid=!error&&!overlap;
     draft={items:valid?items.map(it=>it.id===current.id?changed:it):items,valid};
     write('capacity',valid?'Placement updated.':(error||'Envelope overlaps a placement')+'. Showing the last valid placement.');
@@ -379,7 +481,7 @@ function selectSurface(id,placement,offset){
   if(!loaded)return;
   if(manual&&!placement){
     const it={id:'manual-'+crypto.randomUUID(),host:id,u:offset?.u||0,v:offset?.v||0,pinned:true,config:{...cfg}};
-    const reason=fit(spec(species(),cfg),hosts[id]),overlap=items.some(old=>collides(configPose(old),configPose(it)));
+    const reason=fit(spec(species(),cfg),hosts[id]),overlap=barriers.some(b=>collides(b,configPose(it)))||items.some(old=>collides(configPose(old),configPose(it)));
     if(reason||overlap){if(!window.confirm('Keep as a manual study placement? '+(reason||'Envelopes overlap')+'.'))return;it.override=reason||'Overlap';}
     undoState=snapshot();items=items.concat(it);manual=false;write('place','Place by hand');placement=it.id;save();tell('Manual placement saved and pinned.');
   }
@@ -474,6 +576,7 @@ async function evaluate(optimize=false){
   const format=v=>reading(v,settings);show('exportSolar',true);
   const pane=$('solarResult');pane.className='result';pane.replaceChildren(txt('strong',format(energy/area)),txt('p','Area-weighted mean · '+values.length.toLocaleString()+' cells · '+Math.round(area).toLocaleString()+' m²'),txt('p','Range '+format(lo)+' to '+format(hi)+' · '+settings.rays.filter(r=>r[0][2]>=0).length+' sun-up vectors · browser ray tracing'));
   if(scoped.length)pane.append(txt('p','Crown point mean · '+format(avg(raw.subarray(0,scoped.length)))+' across '+scoped.length+' placements.'));
+  solarImpact.ready({grid,settings,values,base:baseGeometry,layers:book.features?.[snapshotKey()]||{},twist:twisted,records:view.records||[],models:view.models,byPlant,caseName:tower.name});
   tell('Solar study complete · Click a coloured cell for its result.');
 }
 function drawSolarScale(){
@@ -486,7 +589,7 @@ function drawSolarScale(){
 }
 function updateAB(){$('before').setAttribute('aria-pressed',String(!proposal?.showB));$('after').setAttribute('aria-pressed',String(!!proposal?.showB));}
 function bind(){
-  dock=towerWindow(()=>{picker.enable(false);manual=false;write('place','Place by hand');});
+  dock=towerWindow(()=>{pilot?.endBrush();picker.enable(false);manual=false;write('place','Place by hand');if(pilot?.finishPreview())draw();});
   $('basket').ontoggle=updateBasket;
   $('chooseBay').onclick=()=>{dock.expand();if(region()==='picked')picker.enable(true);};
   $('mixBay').onclick=()=>{dock.expand();if(val('mixScope')==='picked')picker.enable(true);};
@@ -500,7 +603,7 @@ function bind(){
     }
     write('featureStatus',ids.size+' façade bays selected.');
   });
-  featureBasket({pick:()=>{dock.expand();picker.enable(true);},preview:id=>previewFeature(id).catch(fail),apply:applyFeature,undo:undoFeatures});
+  featureBasket({pick:()=>{dock.expand();picker.enable(true);},preview:id=>previewFeature(id).catch(fail),apply:applyFeature,combine:ids=>applyStyles(ids),remove:id=>applyStyles([id],true),undo:undoFeatures});
   $('closeFeature').onclick=()=>$('featureDialog').close();
   $('inspect').onclick=selectMatching;
   $('openEntry').onclick=()=>loadTower(numeric('atlasEntry')).catch(fail);
@@ -608,9 +711,25 @@ async function init(){
     updateProfile();syncInputs();stale();refreshFit();tab('arrange');await draw();save();
     write('capacity',trial.count+' of '+trial.quantity+' applied from trial '+trial.iteration+'.');tell('Solver arrangement applied.');
   });
+  towerGallery=towerCatalogue(atlas.cases,(id,twist)=>loadTower(id,twist).catch(fail));
   bindControlHelp();bind();await loadTower(atlas.cases.some(c=>c.id===book.last?.id)?book.last.id:5,book.last?.twist===true);
   goTo=checkpoints(enterCheckpoint);
   mix=habitatCatalogues(habitats,plants,shelf,pickPlant,catalogueState,applyCatalogue,undoPlanting);
+  pilot=pilotStudio({read:()=>({ready:loaded,data:composedData,hosts,barriers,keys:hostKeys,tower,items,byPlant,twist:twisted,key:snapshotKey(),
+    source:val('placementSource'),members:mix.members()||[cfg.plant],selected,undo:undoState,view}),commit:applyCatalogue,undo:undoPlanting,
+    modelPreview:(site,check)=>{
+      dock.expand();picker.enable(false);view.resize();
+      const [x,y]=localPoint(site.face,site.u,site.v);
+      view.focus({...site.members[0].h,x,y});
+      const camera=view.camera;
+      camera.zoom=Math.min(6,(camera.right-camera.left)*.78/(site.w+2),(camera.top-camera.bottom)*.75/(site.d+5));
+      camera.updateProjectionMatrix();view.refreshDetail();view.draw();
+      const sample=check.accepted.map((it,i)=>({...it,id:'preview-'+i}));
+      drawPromise=view.placements(items.filter(it=>!check.replaced.has(it)).concat(sample),byPlant,++frame).catch(fail);
+    },provisions:provisionOptions,previewPart:previewProvision,buildPart:applyProvision,
+    openTower:()=>{dock.expand();picker.enable(false);},closeTower:()=>dock.collapse()});
+  document.addEventListener('maker-catalogue-change',()=>pilot.sync());
+  pilot.sync();
   const openLinkedView=()=>{
     const section=location.hash.slice(1);if(['design','choose','holder','features','arrange','evaluate','solve'].includes(section)){tab(section);return;}
     const id=new URLSearchParams(location.hash.slice(1)).get('plant');

@@ -1,0 +1,24 @@
+#pilotStudio {padding:20px 0;border-top:1px solid var(--line);margin:.8rem 0 1.4rem}
+#pilotStudio h3 {font:normal clamp(22px,2.4vw,32px)/1.08 var(--type);margin:.7rem 0}
+#pilotStudio h4 {margin:0 0 .55rem}
+.pilot-editor {display:grid;grid-template-columns: minmax(0,1.35fr) minmax(240px,1fr);gap:22px;border:1px solid var(--line);border-radius:8px;padding:15px;margin:12px 0 23px}
+.pilot-sample,.pilot-dest,.pilot-position,.pilot-pickbar {display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.pilot-sample label,.pilot-dest label {flex:1;min-width:min(215px,100%);margin:0}
+#pilotDimensions,#pilotNudge,#pilotSelection,.plan-caption {font-size:12px;color:var(--quiet);margin:.4em 0}
+.plan-caption {text-align:center}.pilot-position button {padding:6px 10px}
+#pilotPlan {display:block;width:100%;height:auto;min-height:145px;background:#f5f6ef;touch-action:none;border-radius:4px}
+.pilot-item {cursor:grab}.pilot-item:active {cursor:grabbing}.pilot-item text {pointer-events:none}
+.recipe-row {display:grid;grid-template-columns:42px minmax(80px,1fr) 60px;column-gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.recipe-row img {width:42px;height:53px;object-fit:contain;grid-column:1;grid-row:1 / 4}.recipe-row strong {font-size:14px}.recipe-row select {grid-column:2;grid-row:auto;padding:5px}.recipe-row input {grid-column:3;grid-row:1 / 4;align-self:center}
+#pilotDrag {cursor:grab}.tower-window.drop-ready {outline:3px dashed #18855a}
+#pilotResults {margin:12px 0}#pilotResults details p {padding:4px 0}
+#provisionList {display:flex;flex-wrap:wrap;gap:10px}#provisionList>h3,#provisionList>p {width:100%}
+.provision-card {display:grid;align-content:start;gap:6px;width:175px;border:1px solid var(--line);padding:10px;border-radius:5px}
+.provision-card img {width:100%;height:100px;object-fit:contain}.provision-card button {font-size:12px}
+.pilot-pickbar {padding:8px 12px;border-bottom:1px solid var(--line);align-items:center;font-size:12px}
+.pilot-pickbar span {flex:1;min-width:145px}.pilot-pickbar select {width:auto}.pilot-pickbar button {padding:6px 9px}
+.pilot-pickbar .pick-done {background:var(--pine);color:white}.pilot-picking :is(.bay-select-tools,.baybar,#boxHelp,.legend,#toggleTower) {display:none!important}
+.support-brush {position:absolute;inset:0;z-index:4;cursor:crosshair;touch-action:none}
+.part-shelf img {display:block;width:100%;height:84px;object-fit:contain}
+#featureResolution {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:730px){.pilot-editor{grid-template-columns:1fr;padding:10px;gap:15px}.pilot-pickbar{gap:4px}.pilot-pickbar span {min-width:100%}.pilot-dest label{width:100%;flex:auto}}

@@ -66,7 +66,7 @@ export function anchor(h,s,twist,du=0,dv=0){
   const marginU=Math.max(0,(h.w-s.w)/2),marginV=Math.max(0,(h.d-s.d)/2);
   const lateral=Math.max(-marginU,Math.min(marginU,du));
   const depth=s.mount==='rail'?marginV+(s.overhang||0):s.mount==='wall'?s.d/2:Math.max(-marginV,Math.min(marginV,dv));
-  return {p:hostPoint(h,twist,lateral,depth),a:h.face*Math.PI/2+(twist?Math.PI*h.z/400:0)};
+  return {hostId:h.id,p:hostPoint(h,twist,lateral,depth),a:h.face*Math.PI/2+(twist?Math.PI*h.z/400:0)};
 }
 export function includesHost(h,region,selected){
   if(region==='picked')return h.picked===true;
@@ -100,6 +100,7 @@ export function shuffled(list,seed){
 }
 // Separate horizontal oriented rectangles and vertical envelopes in world coordinates.
 export function collides(a,b){
+  if((a.supportHost!==undefined&&a.supportHost===b.hostId)||(b.supportHost!==undefined&&b.supportHost===a.hostId))return false;
   if(a.p[2]+a.s.h<=b.p[2]+b.s.bottom+.005||b.p[2]+b.s.h<=a.p[2]+a.s.bottom+.005)return false;
   const dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1];
   for(const axis of [a.a,a.a+Math.PI/2,b.a,b.a+Math.PI/2]){

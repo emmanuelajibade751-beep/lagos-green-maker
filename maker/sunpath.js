@@ -19,8 +19,12 @@ export async function sunVector(date,hour,north=0){
   const d=new Date(date+'T00:00:00Z'),r=north*Math.PI/180;
   return direction(await monthData(d),d.getUTCDate(),Math.round(hour*60),Math.cos(r),Math.sin(r));
 }
-export async function studyRays(s){
-  if(s.mode==='instant')return [[await sunVector(s.date,s.hour,s.north||0),1]];
+export async function studyRays(s,withTimes=false){
+  if(s.mode==='instant'){
+    const ray=[await sunVector(s.date,s.hour,s.north||0),1];
+    if(withTimes)ray.push(Date.parse(s.date+'T00:00:00Z')+Math.round(s.hour*60)*minuteMS);
+    return [ray];
+  }
   const rays=[],start=Date.parse(s.date+'T00:00:00Z'),end=Date.parse((s.endDate||s.date)+'T00:00:00Z');
   const step=60/s.timestep,r=(s.north||0)*Math.PI/180,c=Math.cos(r),sn=Math.sin(r);
   for(let t=start;t<=end;t+=dayMS){
@@ -28,7 +32,11 @@ export async function studyRays(s){
     const until=Math.round(s.end*60);
     for(let minute=Math.round(s.start*60);minute<until;minute+=step){
       const v=direction(m,date.getUTCDate(),minute,c,sn);
-      if(v[2]>=0)rays.push([v,Math.min(step,until-minute)/60]);
+      if(v[2]>=0){
+        const ray=[v,Math.min(step,until-minute)/60];
+        if(withTimes)ray.push(t+minute*minuteMS);
+        rays.push(ray);
+      }
     }
   }
   return rays;
